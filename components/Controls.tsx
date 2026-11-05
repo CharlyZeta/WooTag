@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { APP_VERSION, PrintRecord, TagConfig, Product, WooConfig, WpUser, DesignProfile, WooSite } from '../types';
 import { CloudLoginModal } from './CloudLoginModal';
+import { WooCommerceIcon } from './WooCommerceIcon';
 import { useAuth } from '../contexts/AuthContext';
 import { buildDuplicateNotice } from '../utils/productDuplicates';
 
@@ -113,95 +114,99 @@ export const Controls: React.FC<ControlsProps> = ({
   return (
     <div className="bg-white h-screen flex flex-col border-r border-gray-300 w-full md:w-96 lg:w-[450px] shadow-2xl z-20 overflow-hidden">
       {/* Header & Connection Status */}
-      <div className="p-5 border-b border-gray-200 bg-white">
-        <div className="flex items-center justify-between mb-5">
-          {/* Logo & Title */}
-          <div className="flex items-center gap-3">
-            <div className="bg-gradient-to-tr from-indigo-600 to-violet-600 text-white p-2.5 rounded-xl shadow-lg shadow-indigo-200">
+      <div className="p-4 border-b border-gray-200 bg-white">
+        <div className="flex items-center justify-between gap-2 mb-4 min-w-0">
+          {/* Logo & Title (la versión ya se muestra al pie del panel) */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="shrink-0 bg-gradient-to-tr from-indigo-600 to-violet-600 text-white p-2.5 rounded-xl shadow-lg shadow-indigo-200">
               <Printer className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-black text-slate-900 leading-none tracking-tight">WooTag</h1>
-                <span className="text-[10px] font-mono font-bold text-indigo-600 bg-indigo-50 border border-indigo-200/60 px-1.5 py-0.5 rounded-md leading-none">
-                  v{APP_VERSION}
-                </span>
-              </div>
+            <div className="min-w-0">
+              <h1 className="text-lg font-black text-slate-900 leading-none tracking-tight truncate">WooTag</h1>
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Generador AI</span>
             </div>
           </div>
 
-          {/* User Profile / Status */}
-          <div className="flex items-center gap-2">
-            <div className="flex gap-2 mr-2 border-r-2 border-slate-100 pr-2">
-              <button
-                onClick={() => setIsCloudModalOpen(true)}
-                className="p-2 rounded-xl transition-all border-2 border-transparent hover:border-indigo-100 flex items-center gap-2 group relative"
-                title={currentUser ? "Cuenta Sincronizada Automáticamente" : "Iniciar Sesión en la Nube"}
-              >
-                <div className="relative">
-                  <Cloud className={`w-5 h-5 transition-transform group-hover:-translate-y-0.5 ${currentUser ? 'text-indigo-600' : 'text-slate-400 group-hover:text-indigo-500'}`} />
-                  {currentUser && (
-                    <div className="absolute top-0 right-0 w-2 h-2 bg-emerald-500 border border-white rounded-full translate-x-1 -translate-y-1 animate-pulse" />
-                  )}
-                </div>
-              </button>
-
-              {wooConfig && currentUser && onOpenPriceAudit && (
-                <button
-                  onClick={onOpenPriceAudit}
-                  className={`p-2 rounded-xl transition-all border-2 flex items-center gap-1.5 group relative ${
-                    pendingPriceChangesCount > 0
-                      ? 'bg-amber-50 border-amber-300 text-amber-700 animate-pulse hover:bg-amber-100 shadow-sm'
-                      : 'border-transparent text-slate-400 hover:text-amber-600 hover:border-amber-100'
-                  }`}
-                  title={
-                    pendingPriceChangesCount > 0
-                      ? `${pendingPriceChangesCount} cambios de precio o nuevos productos detectados`
-                      : 'Auditoría de precios: Todo al día'
-                  }
-                >
-                  <Tag className="w-5 h-5" />
-                  {pendingPriceChangesCount > 0 && (
-                    <span className="text-[10px] font-black bg-amber-500 text-white px-1.5 py-0.5 rounded-full leading-none shadow-sm">
-                      {pendingPriceChangesCount}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              {onSwitchToMobileMode && (
-                <button
-                  onClick={onSwitchToMobileMode}
-                  className="p-2 rounded-xl transition-all border-2 border-transparent hover:border-indigo-100 text-slate-400 hover:text-indigo-600 flex items-center gap-1 group relative"
-                  title="Cambiar a Modo Operador Móvil / Góndola"
-                >
-                  <Smartphone className="w-5 h-5 transition-transform group-hover:scale-110" />
-                </button>
-              )}
-            </div>
-
-            {user ? (
-              <div className="flex items-center gap-2 pl-2 border-l-2 border-slate-100">
-                <div className="text-right hidden sm:block">
-                  <div className="text-xs font-black text-slate-800 leading-tight">{user.name}</div>
-                  <div className="text-[10px] font-bold text-emerald-500 uppercase tracking-wider">Woo Conectado</div>
-                </div>
-                <button
-                  onClick={onLogout}
-                  className="group p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all border-2 border-transparent hover:border-red-100"
-                  title="Desconectar Tienda"
-                >
-                  <LogOut className="w-5 h-5 transition-transform group-hover:-translate-x-0.5" />
-                </button>
+          {/* Acciones y estado de la tienda */}
+          <div className="flex items-center gap-0.5 shrink-0">
+            <button
+              onClick={() => setIsCloudModalOpen(true)}
+              className="p-2 rounded-xl transition-all border-2 border-transparent hover:border-indigo-100 flex items-center gap-2 group relative shrink-0"
+              title={currentUser ? "Cuenta Sincronizada Automáticamente" : "Iniciar Sesión en la Nube"}
+            >
+              <div className="relative">
+                <Cloud className={`w-5 h-5 transition-transform group-hover:-translate-y-0.5 ${currentUser ? 'text-indigo-600' : 'text-slate-400 group-hover:text-indigo-500'}`} />
+                {currentUser && (
+                  <div className="absolute top-0 right-0 w-2 h-2 bg-emerald-500 border border-white rounded-full translate-x-1 -translate-y-1 animate-pulse" />
+                )}
               </div>
-            ) : (
+            </button>
+
+            {wooConfig && currentUser && onOpenPriceAudit && (
               <button
-                onClick={onOpenConnection}
-                className="text-xs font-black bg-slate-100 text-slate-600 px-3 py-2 rounded-xl hover:bg-indigo-600 hover:text-white transition-all flex items-center gap-2 border-2 border-slate-200 hover:border-indigo-600 ml-2"
+                onClick={onOpenPriceAudit}
+                className={`p-2 rounded-xl transition-all border-2 flex items-center gap-1.5 group relative shrink-0 ${
+                  pendingPriceChangesCount > 0
+                    ? 'bg-amber-50 border-amber-300 text-amber-700 animate-pulse hover:bg-amber-100 shadow-sm'
+                    : 'border-transparent text-slate-400 hover:text-amber-600 hover:border-amber-100'
+                }`}
+                title={
+                  pendingPriceChangesCount > 0
+                    ? `${pendingPriceChangesCount} cambios de precio o nuevos productos detectados`
+                    : 'Auditoría de precios: Todo al día'
+                }
               >
-                <span className="w-2 h-2 bg-slate-400 rounded-full group-hover:bg-white" />
-                Conectar Woo
+                <Tag className="w-5 h-5" />
+                {pendingPriceChangesCount > 0 && (
+                  <span className="text-[10px] font-black bg-amber-500 text-white px-1.5 py-0.5 rounded-full leading-none shadow-sm">
+                    {pendingPriceChangesCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {onSwitchToMobileMode && (
+              <button
+                onClick={onSwitchToMobileMode}
+                className="p-2 rounded-xl transition-all border-2 border-transparent hover:border-indigo-100 text-slate-400 hover:text-indigo-600 flex items-center gap-1 group relative shrink-0"
+                title="Cambiar a Modo Operador Móvil / Góndola"
+              >
+                <Smartphone className="w-5 h-5 transition-transform group-hover:scale-110" />
+              </button>
+            )}
+
+            {/* FIX-0034: estado de la tienda como logo de WooCommerce.
+                Verde = conectado, gris claro = desconectado. Reemplaza al texto
+                de estado, que se cortaba contra el borde derecho del panel. */}
+            <button
+              type="button"
+              onClick={onOpenConnection}
+              className={`h-9 w-9 flex items-center justify-center rounded-xl border-2 transition-all shrink-0 ${
+                user
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
+                  : 'border-transparent text-slate-300 hover:text-slate-400 hover:border-slate-200'
+              }`}
+              title={
+                user
+                  ? `WooCommerce conectado${user.name ? ` · ${user.name}` : ''} — gestionar tienda`
+                  : 'WooCommerce desconectado — conectar tienda'
+              }
+              aria-label={user ? 'WooCommerce conectado' : 'WooCommerce desconectado'}
+              aria-pressed={Boolean(user)}
+            >
+              <WooCommerceIcon
+                className="w-6 h-auto"
+                title={user ? 'WooCommerce conectado' : 'WooCommerce desconectado'}
+              />
+            </button>
+
+            {user && (
+              <button
+                onClick={onLogout}
+                className="group p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all border-2 border-transparent hover:border-red-100 shrink-0"
+                title="Desconectar Tienda"
+              >
+                <LogOut className="w-5 h-5 transition-transform group-hover:-translate-x-0.5" />
               </button>
             )}
           </div>

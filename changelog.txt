@@ -1,5 +1,16 @@
 # Changelog - WooTag AI Generator
 
+## [2.5.25] - 2026-11-05
+### Fixed
+- **Contrato SDD-GL FIX-0034 (el header del panel se desbordaba)**:
+  - El bloque del título ahora se encoge y trunca (`min-w-0` + `truncate`) y el cluster de acciones usa `shrink-0`: los íconos dejan de esconderse detrás del borde derecho en paneles de 384 px.
+  - **Se quita el badge de versión del header** (queda sólo al pie del panel, como ya estaba) y se elimina el texto de usuario/estado que competía por el ancho.
+  - El estado de la tienda pasa a ser el **logo de WooCommerce**: verde (`emerald`) con tienda conectada, gris claro desconectado; al tocarlo abre el modal de conexión, con `aria-label`, `aria-pressed` y el nombre de la tienda en el `title`. El botón "Desconectar tienda" sigue disponible.
+### Added
+- `components/WooCommerceIcon.tsx`: glifo oficial (Simple Icons, CC0) con el `viewBox` recortado al wordmark para que se lea a 24 px.
+- `components/WooCommerceIcon.test.tsx` (2 tests) y `tests/sidebarHeader.test.ts` (3 tests): etiqueta accesible, color por estado, ausencia del badge de versión y reglas de no-desborde.
+- Suite completa en **321 tests / 38 archivos**.
+
 ## [2.5.24] - 2026-10-22
 ### Added
 - **Contrato SDD-GL FIX-0033 (el deploy no siempre decía qué versión publicaba)**:
