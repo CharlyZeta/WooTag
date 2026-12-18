@@ -9,7 +9,7 @@ Desarrollado con la asistencia de **Antigravity** (Google DeepMind).
 ![Vite](https://img.shields.io/badge/Vite-6.0-646CFF?style=flat-square&logo=vite)
 ![Firebase](https://img.shields.io/badge/Firebase-12-FFCA28?style=flat-square&logo=firebase)
 ![Version](https://img.shields.io/badge/versión-2.6.0-indigo?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-360%20passing-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-362%20passing-brightgreen?style=flat-square)
 
 ---
 
@@ -145,7 +145,7 @@ El panel lateral está organizado en **5 pestañas**:
 - **Precio con transferencia** y **precios por día** con la misma fórmula del plugin *Visor de Planes PxD*: los parámetros se leen de `GET /wp-json/wc/cxd/v1/opciones` (plugin ≥ 3.5.0). Si no responde, se usan los planes guardados en `meta_data` (`_cxd_p30` … `_cxd_p270`).
 - Redondeo de la transferencia a $10/$100/$1.000, hacia abajo o hacia arriba. Disponible para reserva ⇒ etiqueta "Reservar".
 - Marca configurable (logo, colores, textos, composición) guardada en el dispositivo y en la cuenta en la nube.
-- Requiere que la tienda permita leer las fotos desde WooTag (cabecera CORS en `wp-content/uploads`); si no, se puede subir la foto desde la PC.
+- La foto se lee directo de la tienda si manda CORS; si no (nginx sirviendo `wp-content/uploads`), por `GET /wp-json/wc/cxd/v1/imagen/{id}` del plugin 3.5.0. Como último recurso se sube desde la PC.
 
 ### 🖨️ Impresión
 
@@ -208,7 +208,7 @@ VITE_FIREBASE_MEASUREMENTID="G-..."
 La aplicación cuenta con una robusta suite de pruebas unitarias y de integración que garantizan la estabilidad del sistema ante cada cambio.
 
 ```bash
-npm test               # Ejecuta los 360 tests una vez
+npm test               # Ejecuta los 362 tests una vez
 npm run test:watch     # Modo watch para desarrollo
 npm run test:coverage  # Genera reporte de cobertura en /coverage
 npm run typecheck      # Chequeo de tipos (tsc --noEmit, strict)
@@ -222,11 +222,11 @@ npm run verify:version # El deploy exige vX.Y.Z en el título y en el bundle
 - **Componentes**: [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) para pruebas de comportamiento de usuario.
 - **Guards de regresión**: `tests/` incluye verificaciones estáticas del propio repositorio (que no vuelvan el flujo de QR retirado, la telemetría de IP, los logs con datos de producto ni reglas de Firestore inseguras).
 
-### Cobertura de la Suite (360 tests passing, 41 archivos)
+### Cobertura de la Suite (362 tests passing, 41 archivos)
 
 | Grupo | Tests | Qué cubre |
 |-------|-------|-----------|
-| Importación y API | 88 | `xlsImport` (39): sanitización, límites, rechazo de macros. `wooService` (49): auth por header, 401/403 vs 500, paginación, normalización, `sourceId` y lectura de productos y parámetros del plugin de planes por día. |
+| Importación y API | 90 | `xlsImport` (39): sanitización, límites, rechazo de macros. `wooService` (51): auth por header, 401/403 vs 500, paginación, normalización, `sourceId` y lectura de productos y parámetros del plugin de planes por día. |
 | Sincronización y nube | 54 | `cloudProfiles` (9), `priceSnapshotService` (13), auditoría con TTL (24), `AuthContext` (8): perfiles, snapshots, frescura y login. |
 | IA | 31 | `geminiService` (22): resultado tipado, prueba de clave y clasificación de errores. `AiKeyModal` (5) y `LayoutTab` (4): configurar, probar, guardar y eliminar la key. |
 | UI e impresión | 26 | `Tag` (8): formateo es-AR, oferta, precio especial y QR. `MobileScannerView` (5) incluye el visor de cámara siempre montado. `WooCommerceIcon` (2): logo con etiqueta accesible. `TagSheet` (3), `PriceAuditModal` (3), `ConnectionModal` (2) e `ImportTab` sin vinculación de dispositivos (3). |

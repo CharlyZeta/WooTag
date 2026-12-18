@@ -8,10 +8,11 @@
   - Redondeo configurable de la transferencia ($10/$100/$1.000, hacia abajo o arriba). "Disponible para reserva" muestra la etiqueta "Reservar".
   - Marca configurable (logo, colores, textos, composición) guardada en `localStorage` y en el perfil cloud (`socialBrand`).
   - La plantilla corre en un iframe sin scripts y con CSP propia; todo texto se escapa.
+- Si la tienda no manda CORS en las fotos, se piden a `GET /wp-json/wc/cxd/v1/imagen/{id}` del plugin 3.5.0 (base64 por la API REST autenticada).
 - Dependencia `html-to-image` (sólo en el chunk diferido de la pestaña).
-- Tests: `utils/dailyPlans.test.ts` (18), `components/social/template.test.ts` (13), `utils/pieceRender.test.ts` (3) y 5 nuevos en `services/wooService.test.ts`. Suite completa en **360 tests / 41 archivos**.
+- Tests: `utils/dailyPlans.test.ts` (18), `components/social/template.test.ts` (13), `utils/pieceRender.test.ts` (3) y 7 nuevos en `services/wooService.test.ts`. Suite completa en **362 tests / 41 archivos**.
 ### Notes
-- Para que la foto de la tienda entre en el PNG, `wp-content/uploads` debe responder `Access-Control-Allow-Origin: https://wootag.dualequipamientos.com.ar`.
+- El hosting sirve `wp-content/uploads` con nginx y no aplica `.htaccess`; por eso la foto se obtiene por la ruta del plugin.
 
 ## [2.5.25] - 2026-11-05
 ### Fixed

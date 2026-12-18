@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ImagePlus, Loader2, Search, Settings2, Sparkles, AlertTriangle, Info } from 'lucide-react';
 import type { WooConfig } from '../../types';
-import { fetchCostoxdOptions, searchSocialProducts, type SocialProduct } from '../../services/wooService';
+import { fetchCostoxdOptions, fetchProductImageDataUrl, searchSocialProducts, type SocialProduct } from '../../services/wooService';
 import {
   dailyPlans,
   parseCostoxdOptions,
@@ -142,7 +142,13 @@ export const SocialTab: React.FC<Props> = ({ wooConfig, brand, setBrand, onOpenC
       setImageError(null);
       if (p.image) {
         setLoadingImage(true);
+        // Directo si la tienda manda CORS; si no, por la ruta del plugin (AF-03).
         imageUrlToDataUrl(p.image)
+          .catch(async (e) => {
+            const viaPlugin = wooConfig ? await fetchProductImageDataUrl(p.id, wooConfig) : null;
+            if (viaPlugin) return viaPlugin;
+            throw e;
+          })
           .then(trimWhitespace)
           .then(setImage)
           .catch((e) => setImageError(e instanceof ImageLoadError ? e.message : 'No se pudo cargar la foto.'))
@@ -151,7 +157,7 @@ export const SocialTab: React.FC<Props> = ({ wooConfig, brand, setBrand, onOpenC
         setImageError('El producto no tiene foto en la tienda. Subila desde tu PC.');
       }
     },
-    [costoxd, computeTransfer]
+    [costoxd, computeTransfer, wooConfig]
   );
 
   // Si cambian el redondeo o llegan los parámetros del plugin, recalcular sobre el producto elegido.

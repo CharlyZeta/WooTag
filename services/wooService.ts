@@ -344,3 +344,22 @@ export const fetchCostoxdOptions = async (config: WooConfig): Promise<unknown | 
     return null;
   }
 };
+
+/**
+ * FEAT-0003 (AF-03): foto del producto vía el plugin "Visor de Planes PxD" (≥ 3.5.0),
+ * para hostings donde nginx sirve `wp-content/uploads` sin cabecera CORS.
+ * Devuelve un data URL de imagen o null si la ruta no existe o falla.
+ */
+export const fetchProductImageDataUrl = async (productId: number, config: WooConfig): Promise<string | null> => {
+  try {
+    const response = await makeWooRequest(`/wp-json/wc/cxd/v1/imagen/${encodeURIComponent(String(productId))}`, config);
+    if (!response.ok) return null;
+    const data = (await response.json()) as { mime?: unknown; data?: unknown };
+    const mime = typeof data?.mime === 'string' ? data.mime : '';
+    const b64 = typeof data?.data === 'string' ? data.data : '';
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(mime) || !/^[A-Za-z0-9+/=]+$/.test(b64)) return null;
+    return `data:${mime};base64,${b64}`;
+  } catch {
+    return null;
+  }
+};

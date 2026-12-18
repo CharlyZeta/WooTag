@@ -24,6 +24,7 @@ import {
   mapSocialProduct,
   searchSocialProducts,
   fetchCostoxdOptions,
+  fetchProductImageDataUrl,
 } from './wooService';
 import type { WooConfig } from '../types';
 
@@ -810,5 +811,23 @@ describe('FEAT-0003 searchSocialProducts / fetchCostoxdOptions', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ version: '3.5.0', opciones: { descuento: 8 } }) }));
     expect(await fetchCostoxdOptions(cfg)).toEqual({ descuento: 8 });
     expect((fetch as any).mock.calls[0][0]).toBe('https://t.com/wp-json/wc/cxd/v1/opciones');
+  });
+});
+
+describe('FEAT-0003 fetchProductImageDataUrl (AF-03)', () => {
+  const cfg = { url: 'https://t.com', consumerKey: 'ck', consumerSecret: 'cs' };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('arma el data URL con la respuesta del plugin', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ mime: 'image/webp', data: 'QUJD' }) }));
+    expect(await fetchProductImageDataUrl(15348, cfg)).toBe('data:image/webp;base64,QUJD');
+    expect((fetch as any).mock.calls[0][0]).toBe('https://t.com/wp-json/wc/cxd/v1/imagen/15348');
+  });
+
+  it('rechaza tipos que no son imagen y errores', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ mime: 'text/html', data: 'QUJD' }) }));
+    expect(await fetchProductImageDataUrl(1, cfg)).toBeNull();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }));
+    expect(await fetchProductImageDataUrl(1, cfg)).toBeNull();
   });
 });
