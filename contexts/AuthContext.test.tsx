@@ -4,10 +4,11 @@
  * Cubre:
  * 1. Estado inicial: currentUser null, loading true hasta que onAuthStateChanged resuelve
  * 2. login: delega a signInWithEmailAndPassword
- * 3. register: delega a createUserWithEmailAndPassword
+ * 3. register: ya no existe (FEAT-0004: las cuentas las crea el administrador)
  * 4. logout: delega a signOut
  * 5. resetPassword: delega a sendPasswordResetEmail
  * 6. currentUser: se actualiza cuando onAuthStateChanged dispara con usuario
+ * 7. FEAT-0004: currentUser sólo si la cuenta está habilitada en `access`
  *
  * Se mockea firebase/auth y ../services/firebase para evitar instancias reales.
  */
@@ -42,17 +43,37 @@ vi.mock('../services/firebase', () => ({
   auth: { name: 'mock-auth' },
 }));
 
+// FEAT-0004: el estado de acceso se controla a mano desde cada test.
+let accessCallback: ((status: string) => void) | null = null;
+const mockWatchAccess = vi.fn((_email: string, cb: (status: string) => void) => {
+  accessCallback = cb;
+  return () => { accessCallback = null; };
+});
+const mockTouchLastSeen = vi.fn(() => Promise.resolve());
+const mockClaimFirstAdmin = vi.fn(() => Promise.resolve());
+
+vi.mock('../services/accessControl', () => ({
+  ACCESS_CHECK_TIMEOUT_MS: 8000,
+  canUseCloud: (status: string) => status === 'admin' || status === 'allowed' || status === 'unknown',
+  watchAccess: (email: string, cb: (status: string) => void) => mockWatchAccess(email, cb),
+  touchLastSeen: (email: string) => (mockTouchLastSeen as any)(email),
+  claimFirstAdmin: (email: string) => (mockClaimFirstAdmin as any)(email),
+}));
+
 import { AuthProvider, useAuth } from './AuthContext';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 /** Componente auxiliar que expone el contexto para testear */
 const TestConsumer: React.FC = () => {
-  const { currentUser, loading } = useAuth();
+  const { currentUser, authUser, access, isAdmin, loading } = useAuth();
   return (
     <div>
       <span data-testid="loading">{String(loading)}</span>
       <span data-testid="user">{currentUser?.email ?? 'null'}</span>
+      <span data-testid="auth-user">{authUser?.email ?? 'null'}</span>
+      <span data-testid="access">{access}</span>
+      <span data-testid="admin">{String(isAdmin)}</span>
     </div>
   );
 };
@@ -70,6 +91,7 @@ function renderWithAuth() {
 beforeEach(() => {
   vi.clearAllMocks();
   authStateCallback = null;
+  accessCallback = null;
 });
 
 // ─── 1. Estado inicial y loading ──────────────────────────────────────────────
@@ -103,10 +125,70 @@ describe('AuthProvider — estado inicial', () => {
     act(() => {
       authStateCallback?.(mockUser);
     });
+    await waitFor(() => expect(accessCallback).not.toBeNull());
+    act(() => { accessCallback?.('allowed'); });
 
     await waitFor(() => {
       expect(screen.getByTestId('user').textContent).toBe('test@example.com');
     });
+  });
+});
+
+// ─── 1b. FEAT-0004: acceso habilitado por el administrador ────────────────────
+
+describe('AuthProvider — FEAT-0004 acceso por lista', () => {
+  const login = async (status: string) => {
+    renderWithAuth();
+    act(() => { authStateCallback?.({ email: 'Ana@Test.com', uid: 'u1' }); });
+    await waitFor(() => expect(accessCallback).not.toBeNull());
+    act(() => { accessCallback?.(status); });
+    await waitFor(() => expect(screen.getByTestId('access').textContent).toBe(status));
+  };
+
+  it('feat-0004-ac003: una cuenta que no está en la lista no tiene nube (currentUser null)', async () => {
+    await login('not-listed');
+    expect(screen.getByTestId('user').textContent).toBe('null');
+    expect(screen.getByTestId('auth-user').textContent).toBe('Ana@Test.com');
+    expect(mockTouchLastSeen).not.toHaveBeenCalled();
+  });
+
+  it('feat-0004-ac003: una cuenta deshabilitada no tiene nube', async () => {
+    await login('disabled');
+    expect(screen.getByTestId('user').textContent).toBe('null');
+  });
+
+  it('feat-0004-ac004: el administrador tiene nube, isAdmin y se anota su último ingreso', async () => {
+    await login('admin');
+    expect(screen.getByTestId('user').textContent).toBe('Ana@Test.com');
+    expect(screen.getByTestId('admin').textContent).toBe('true');
+    expect(mockTouchLastSeen).toHaveBeenCalledWith('Ana@Test.com');
+  });
+
+  it('feat-0004-ac005: deshabilitar la cuenta en vivo corta la nube sin recargar', async () => {
+    await login('allowed');
+    expect(screen.getByTestId('user').textContent).toBe('Ana@Test.com');
+    act(() => { accessCallback?.('disabled'); });
+    await waitFor(() => expect(screen.getByTestId('user').textContent).toBe('null'));
+  });
+
+  it('feat-0004-br005: si no se puede verificar (unknown) no se bloquea: deciden las reglas', async () => {
+    await login('unknown');
+    expect(screen.getByTestId('user').textContent).toBe('Ana@Test.com');
+    expect(screen.getByTestId('admin').textContent).toBe('false');
+  });
+
+  it('feat-0004-br005: si la verificación no responde, a los 8 s pasa a unknown y muestra la app', async () => {
+    vi.useFakeTimers();
+    try {
+      renderWithAuth();
+      act(() => { authStateCallback?.({ email: 'lenta@test.com', uid: 'u2' }); });
+      expect(screen.queryByTestId('loading')).toBeNull();
+      act(() => { vi.advanceTimersByTime(8000); });
+      expect(screen.getByTestId('access').textContent).toBe('unknown');
+      expect(screen.getByTestId('user').textContent).toBe('lenta@test.com');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -149,18 +231,11 @@ describe('AuthProvider — métodos de autenticación', () => {
     );
   });
 
-  it('register: llama a createUserWithEmailAndPassword con email y password', async () => {
-    mockCreateUser.mockResolvedValueOnce({ user: { email: 'nuevo@test.com' } });
+  it('feat-0004-ac001: no expone registro propio (las cuentas las crea el administrador)', async () => {
     const ctx = await setup();
 
-    await ctx.register('nuevo@test.com', 'miPass456');
-
-    expect(mockCreateUser).toHaveBeenCalledTimes(1);
-    expect(mockCreateUser).toHaveBeenCalledWith(
-      { name: 'mock-auth' },
-      'nuevo@test.com',
-      'miPass456'
-    );
+    expect((ctx as unknown as Record<string, unknown>).register).toBeUndefined();
+    expect(mockCreateUser).not.toHaveBeenCalled();
   });
 
   it('logout: llama a signOut con la instancia de auth', async () => {

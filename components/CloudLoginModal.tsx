@@ -1,7 +1,11 @@
-import React, { useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { X, Cloud, Mail, Lock, AlertCircle, Eye, EyeOff, AlertTriangle, Globe, RefreshCw, CheckCircle2, UploadCloud } from 'lucide-react';
+import { X, Cloud, Mail, Lock, AlertCircle, Eye, EyeOff, AlertTriangle, Globe, RefreshCw, CheckCircle2, UploadCloud, Users, ShieldCheck, Ban } from 'lucide-react';
 import { WooSite } from '../types';
+import { describeAdminError } from '../services/accessControl';
+
+// FEAT-0004: el panel de usuarios sólo lo abre el administrador.
+const UsersAdminModal = React.lazy(() => import('./UsersAdminModal'));
 
 interface CloudLoginModalProps {
   isOpen: boolean;
@@ -22,13 +26,22 @@ export const CloudLoginModal: React.FC<CloudLoginModalProps> = ({
   productsCount = 0,
   deviceId = '',
 }) => {
-  const { login, register, resetPassword, currentUser, logout } = useAuth();
-  const [isRegistering, setIsRegistering] = useState(false);
+  const { login, resetPassword, currentUser, authUser, access, isAdmin, claimAdmin, logout } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isUsersOpen, setIsUsersOpen] = useState(false);
+  const [claiming, setClaiming] = useState(false);
+  const [awaitingAccess, setAwaitingAccess] = useState(false);
+
+  // Tras ingresar, el modal se cierra solo si la cuenta está habilitada; si no,
+  // queda abierto mostrando por qué no hay acceso.
+  useEffect(() => {
+    if (awaitingAccess && currentUser) {
+      setAwaitingAccess(false);
+      onClose();
+    }
+  }, [awaitingAccess, currentUser, onClose]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState('');
@@ -53,12 +66,16 @@ export const CloudLoginModal: React.FC<CloudLoginModalProps> = ({
     }
   };
 
-  const switchMode = (registering: boolean) => {
-    setIsRegistering(registering);
+  const handleClaim = async () => {
     setError('');
-    setMsg('');
-    setPassword('');
-    setConfirmPassword('');
+    setClaiming(true);
+    try {
+      await claimAdmin();
+    } catch (err) {
+      setError(describeAdminError(err));
+    } finally {
+      setClaiming(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -66,39 +83,22 @@ export const CloudLoginModal: React.FC<CloudLoginModalProps> = ({
     setError('');
     setMsg('');
 
-    // Validación de contraseña coincidente (solo en registro)
-    if (isRegistering) {
-      if (password.length < 6) {
-        setError('La contraseña debe tener al menos 6 caracteres');
-        return;
-      }
-      if (password !== confirmPassword) {
-        setError('Las contraseñas no coinciden');
-        return;
-      }
-    }
-
     setLoading(true);
     try {
-      if (isRegistering) {
-        await register(email, password);
-        onClose();
-      } else {
-        await login(email, password);
-        onClose();
-      }
+      // FEAT-0004: no hay registro desde la app; las cuentas las crea el administrador.
+      // El modal queda abierto hasta saber si la cuenta está habilitada.
+      await login(email, password);
+      setAwaitingAccess(true);
     } catch (err: any) {
       const code: string = err?.code ?? '';
       if (code === 'auth/invalid-credential')           setError('Credenciales incorrectas');
-      else if (code === 'auth/email-already-in-use')   setError('El correo ya está registrado. Probá iniciar sesión.');
       else if (code === 'auth/weak-password')           setError('La contraseña es muy débil (mínimo 6 caracteres)');
       else if (code === 'auth/invalid-email')           setError('El correo no tiene un formato válido');
       else if (code === 'auth/user-not-found')          setError('No existe una cuenta con ese correo');
       else if (code === 'auth/wrong-password')          setError('Contraseña incorrecta');
       else if (code === 'auth/too-many-requests')       setError('Demasiados intentos fallidos. Esperá unos minutos.');
       else if (code === 'auth/network-request-failed')  setError('Sin conexión a internet. Verificá tu red.');
-      else if (code === 'auth/operation-not-allowed')   setError('El registro con email está deshabilitado en Firebase. Habilitalo en Firebase Console → Authentication → Sign-in method.');
-      else if (code === 'auth/admin-restricted-operation') setError('El registro no está habilitado. Activá "Email/Password" en Firebase Console → Authentication.');
+      else if (code === 'auth/operation-not-allowed')   setError('El ingreso con email está deshabilitado en Firebase. Habilitalo en Firebase Console → Authentication → Sign-in method.');
       else if (err?.message?.includes('CONFIGURATION_NOT_FOUND')) setError('Proyecto Firebase no configurado correctamente. Revisá las variables VITE_FIREBASE_* en el .env');
       else {
         console.error('[CloudLogin] Firebase error:', code, err?.message);
@@ -137,7 +137,7 @@ export const CloudLoginModal: React.FC<CloudLoginModalProps> = ({
             <div>
               <h2 className="text-lg font-black text-slate-800 leading-tight">Cuenta en la Nube</h2>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                {currentUser ? 'Conectado' : (isRegistering ? 'Crear Cuenta' : 'Iniciar Sesión')}
+                {currentUser ? 'Conectado' : (authUser ? 'Acceso' : 'Iniciar Sesión')}
               </p>
             </div>
           </div>
@@ -259,6 +259,18 @@ export const CloudLoginModal: React.FC<CloudLoginModalProps> = ({
                 </div>
               </div>
 
+              {/* FEAT-0004: administración de usuarios (sólo administrador) */}
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setIsUsersOpen(true)}
+                  className="w-full py-3 px-4 rounded-xl text-xs font-black flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white transition-all active:scale-[0.98]"
+                >
+                  <Users className="w-4 h-4" />
+                  Administrar usuarios
+                </button>
+              )}
+
               {/* Botón de Logout */}
               <div className="pt-2 border-t border-slate-100 flex gap-2">
                 <button
@@ -274,6 +286,67 @@ export const CloudLoginModal: React.FC<CloudLoginModalProps> = ({
                   Cerrar Sesión
                 </button>
               </div>
+            </div>
+          ) : authUser ? (
+            <div className="space-y-4 text-slate-700" data-testid="cloud-access-state">
+              {error && (
+                <div className="bg-red-50 text-red-700 p-3 rounded-xl flex gap-2 items-center text-xs font-bold border border-red-100">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  {error}
+                </div>
+              )}
+              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-100">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-wider">Cuenta</p>
+                <p className="font-black text-slate-800 text-sm truncate">{authUser.email}</p>
+              </div>
+
+              {access === 'loading' && (
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
+                  <RefreshCw className="w-4 h-4 animate-spin text-indigo-500" /> Verificando acceso…
+                </div>
+              )}
+
+              {(access === 'not-listed' || access === 'disabled') && (
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-1.5">
+                  <div className="flex items-center gap-2 text-amber-800 font-bold text-xs">
+                    <Ban className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                    <span>{access === 'disabled' ? 'Cuenta deshabilitada' : 'Cuenta sin acceso'}</span>
+                  </div>
+                  <p className="text-[11px] text-amber-700 leading-normal">
+                    {access === 'disabled'
+                      ? 'El administrador deshabilitó esta cuenta. Pedile que la vuelva a habilitar.'
+                      : 'Esta cuenta no está habilitada para usar la nube. Pedile acceso al administrador.'}
+                  </p>
+                </div>
+              )}
+
+              {access === 'unclaimed' && (
+                <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-indigo-800 font-bold text-xs">
+                    <ShieldCheck className="w-4 h-4 text-indigo-500 flex-shrink-0" />
+                    <span>Todavía no hay administrador</span>
+                  </div>
+                  <p className="text-[11px] text-indigo-700 leading-normal">
+                    El primero que tome el control queda como administrador y es el único que puede crear y habilitar cuentas. Se hace una sola vez.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleClaim}
+                    disabled={claiming}
+                    className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-black text-xs flex items-center justify-center gap-2 disabled:opacity-70"
+                  >
+                    {claiming ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
+                    Ser el administrador
+                  </button>
+                </div>
+              )}
+
+              <button
+                onClick={async () => { await logout(); }}
+                className="w-full py-3 bg-red-50 text-red-600 hover:bg-red-100 rounded-xl font-bold text-xs transition-colors"
+              >
+                Cerrar Sesión
+              </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -322,40 +395,6 @@ export const CloudLoginModal: React.FC<CloudLoginModalProps> = ({
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-
-                {/* Confirmar contraseña (solo en registro) */}
-                {isRegistering && (
-                  <div className="relative animate-in fade-in slide-in-from-top-2 duration-200">
-                    <Lock className="w-5 h-5 text-slate-400 absolute left-3 top-3.5" />
-                    <input
-                      type={showConfirmPassword ? 'text' : 'password'}
-                      required
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Confirmar contraseña"
-                      className={`w-full pl-10 pr-10 py-3 bg-slate-50 border-2 rounded-xl focus:bg-white outline-none font-bold text-sm text-slate-800 transition-all placeholder-slate-400 ${
-                        confirmPassword && confirmPassword !== password
-                          ? 'border-red-300 focus:border-red-400'
-                          : confirmPassword && confirmPassword === password
-                            ? 'border-emerald-400 focus:border-emerald-500'
-                            : 'border-slate-200 focus:border-indigo-500'
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword(v => !v)}
-                      className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600 transition-colors"
-                    >
-                      {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                    {/* Indicador visual de coincidencia */}
-                    {confirmPassword && (
-                      <p className={`text-[10px] font-black mt-1 ml-1 ${confirmPassword === password ? 'text-emerald-600' : 'text-red-500'}`}>
-                        {confirmPassword === password ? '✓ Las contraseñas coinciden' : '✗ Las contraseñas no coinciden'}
-                      </p>
-                    )}
-                  </div>
-                )}
               </div>
 
               <button
@@ -365,32 +404,31 @@ export const CloudLoginModal: React.FC<CloudLoginModalProps> = ({
               >
                 {loading
                   ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  : (isRegistering ? 'Crear cuenta ahora' : 'Ingresar a mi cuenta')
+                  : 'Ingresar a mi cuenta'
                 }
               </button>
 
-              <div className="flex items-center justify-between text-xs pt-2">
+              <div className="flex items-center justify-between gap-3 text-xs pt-2">
+                <span className="text-[10px] text-slate-400 leading-snug">
+                  Las cuentas las crea el administrador.
+                </span>
                 <button
                   type="button"
-                  onClick={() => switchMode(!isRegistering)}
-                  className="text-slate-500 hover:text-indigo-600 font-bold transition-colors"
+                  onClick={handleReset}
+                  className="shrink-0 text-slate-400 hover:text-indigo-600 font-bold transition-colors"
                 >
-                  {isRegistering ? 'Ya tengo cuenta' : 'Crear una cuenta'}
+                  Olvidé mi contraseña
                 </button>
-                {!isRegistering && (
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    className="text-slate-400 hover:text-indigo-600 font-bold transition-colors"
-                  >
-                    Olvidé mi contraseña
-                  </button>
-                )}
               </div>
             </form>
           )}
         </div>
       </div>
+      {isUsersOpen && (
+        <Suspense fallback={null}>
+          <UsersAdminModal onClose={() => setIsUsersOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 };

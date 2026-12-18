@@ -1,5 +1,17 @@
 # Changelog - WooTag AI Generator
 
+## [2.7.0] - 2026-12-18
+### Added
+- **Contrato SDD-GL FEAT-0004 (usuarios creados sólo por el administrador)**:
+  - Se quita "Crear una cuenta" del login. Las cuentas las crea el administrador desde **Cuenta en la Nube → Administrar usuarios** (email, contraseña y rol), con una instancia de Firebase aparte para no cerrar su propia sesión.
+  - Nueva colección `access/{email}`: sólo las cuentas habilitadas leen y escriben su perfil (`firestore.rules`). El panel muestra cuántas cuentas hay y cuántas activas, el alta y el último ingreso de cada una, y deja habilitar, deshabilitar, hacer administrador, mandar el correo de cambio de contraseña y quitar.
+  - Primer administrador: con las reglas nuevas publicadas, el primero que entra toca **Ser el administrador** (una sola vez, `config/bootstrap`). El email del administrador no queda en el repo.
+  - Deshabilitar o quitar una cuenta le corta la nube en vivo. Si el acceso no se puede verificar (sin conexión o reglas viejas) la app no bloquea y deciden las reglas.
+- Tests: `services/accessControl.test.ts` (18), `components/UsersAdmin.test.tsx` (10) y 6 nuevos en `contexts/AuthContext.test.tsx`. Reglas verificadas contra el emulador de Firestore (34/34). Suite completa en **411 tests / 44 archivos**.
+### Notes
+- Después del deploy hay que publicar `firestore.rules` (`npx firebase-tools deploy --only firestore:rules`) y tomar el rol de administrador enseguida. Las cuentas que ya existían quedan sin nube hasta que el administrador las agregue (con su email; si ya tenían cuenta, conservan su contraseña).
+- Firebase tiene que seguir con "Enable create (sign-up)" activo para que el panel pueda crear cuentas.
+
 ## [2.6.3] - 2026-12-18
 ### Security
 - **Contrato SDD-GL FIX-0037 (endurecimiento de seguridad)**, a partir de la revisión de seguridad del 18/12:

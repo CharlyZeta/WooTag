@@ -8,8 +8,8 @@ Desarrollado con la asistencia de **Antigravity** (Google DeepMind).
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=flat-square&logo=typescript)
 ![Vite](https://img.shields.io/badge/Vite-6.0-646CFF?style=flat-square&logo=vite)
 ![Firebase](https://img.shields.io/badge/Firebase-12-FFCA28?style=flat-square&logo=firebase)
-![Version](https://img.shields.io/badge/versión-2.6.3-indigo?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-377%20passing-brightgreen?style=flat-square)
+![Version](https://img.shields.io/badge/versión-2.7.0-indigo?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-411%20passing-brightgreen?style=flat-square)
 
 ---
 
@@ -208,7 +208,7 @@ VITE_FIREBASE_MEASUREMENTID="G-..."
 La aplicación cuenta con una robusta suite de pruebas unitarias y de integración que garantizan la estabilidad del sistema ante cada cambio.
 
 ```bash
-npm test               # Ejecuta los 377 tests una vez
+npm test               # Ejecuta los 411 tests una vez
 npm run test:watch     # Modo watch para desarrollo
 npm run test:coverage  # Genera reporte de cobertura en /coverage
 npm run typecheck      # Chequeo de tipos (tsc --noEmit, strict)
@@ -222,14 +222,14 @@ npm run verify:version # El deploy exige vX.Y.Z en el título y en el bundle
 - **Componentes**: [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) para pruebas de comportamiento de usuario.
 - **Guards de regresión**: `tests/` incluye verificaciones estáticas del propio repositorio (que no vuelvan el flujo de QR retirado, la telemetría de IP, los logs con datos de producto ni reglas de Firestore inseguras).
 
-### Cobertura de la Suite (377 tests passing, 42 archivos)
+### Cobertura de la Suite (411 tests passing, 44 archivos)
 
 | Grupo | Tests | Qué cubre |
 |-------|-------|-----------|
 | Importación y API | 92 | `xlsImport` (39): sanitización, límites, rechazo de macros. `wooService` (53): auth por header, 401/403 vs 500, paginación, normalización, `sourceId` y lectura de productos y parámetros del plugin de planes por día, y ficha técnica con una característica por línea. |
-| Sincronización y nube | 54 | `cloudProfiles` (9), `priceSnapshotService` (13), auditoría con TTL (24), `AuthContext` (8): perfiles, snapshots, frescura y login. |
+| Sincronización y nube | 78 | `cloudProfiles` (9), `priceSnapshotService` (13), auditoría con TTL (24), `AuthContext` (14), `accessControl` (18): perfiles, snapshots, frescura, login y cuentas habilitadas por el administrador. |
 | IA | 36 | `geminiService` (27): resultado tipado, prueba de clave, clasificación de errores y modelo vigente. `AiKeyModal` (5) y `LayoutTab` (4): configurar, probar, guardar y eliminar la key. |
-| UI e impresión | 26 | `Tag` (8): formateo es-AR, oferta, precio especial y QR. `MobileScannerView` (5) incluye el visor de cámara siempre montado. `WooCommerceIcon` (2): logo con etiqueta accesible. `TagSheet` (3), `PriceAuditModal` (3), `ConnectionModal` (2) e `ImportTab` sin vinculación de dispositivos (3). |
+| UI e impresión | 36 | `Tag` (8): formateo es-AR, oferta, precio especial y QR. `MobileScannerView` (5) incluye el visor de cámara siempre montado. `WooCommerceIcon` (2): logo con etiqueta accesible. `TagSheet` (3), `PriceAuditModal` (3), `ConnectionModal` (2) e `ImportTab` sin vinculación de dispositivos (3). `UsersAdmin` (10): login sin registro propio y panel de usuarios. |
 | Guards de regresión | 70 | `firestoreRules` (17), `docsSync` (6), `noDevicePairing` (7), `noIpLogger` (5), `noDebugLogs` (4), `typesConfig` (3), `lintConfig` (4), `lazyChunks` (3), `serviceWorker` (4), `devServerConfig` (2), `mobileModeLayout` (3), `versionGate` (4), `sidebarHeader` (3), `securityHardening` (4). |
 | Imágenes para redes | 38 | `dailyPlans` (18): transferencia, redondeo y planes por día idénticos al plugin `calculadora-costoxd`. `template` (17): plantilla de la pieza, centrado en cuadrado y 4:5, stock/reserva, escape de HTML, modo Desde, marca y características (incluye fichas en una sola línea). `pieceRender` (3): recorte de márgenes y nombre de archivo. |
 | Utilidades | 62 | `aiKeyStorage` (5), `security` (10), `crypto` (5), `cloudWriteBatcher` (15), `pageGeometry` (5), `productDuplicates` (5), `sessionTtl` (5), `sheetOptimizer` (6), `soundHapticService` (6). |
@@ -263,7 +263,8 @@ eslint.config.js               ← Lint (ESLint 9: hooks, imports/vars muertos);
 firestore.rules / firebase.json ← Reglas de seguridad de Firestore y su configuración de despliegue
 ├── components/
 │   ├── AiKeyModal.tsx         ← Modal "Optimización con IA": pegar, probar y guardar la API key
-│   ├── CloudLoginModal.tsx    ← Modal de autenticación Firebase (login/registro)
+│   ├── CloudLoginModal.tsx    ← Modal de cuenta en la nube (login, estado de acceso)
+│   ├── UsersAdminModal.tsx    ← FEAT-0004: panel del administrador (crear, habilitar y quitar cuentas)
 │   ├── ConnectionModal.tsx    ← Modal de conexión a WooCommerce
 │   ├── Controls.tsx           ← Panel lateral con 5 tabs + punto único de alta de productos
 │   ├── MobileScannerView.tsx  ← Modo operador móvil / góndola (`#/mobile`)
@@ -293,6 +294,7 @@ firestore.rules / firebase.json ← Reglas de seguridad de Firestore y su config
 ├── services/
 │   ├── firebase.ts            ← Inicialización de Firebase (Auth + Firestore)
 │   ├── cloudProfiles.ts       ← CRUD de perfiles en Firestore (load/update/subscribe)
+│   ├── accessControl.ts       ← FEAT-0004: lista de cuentas habilitadas (`access`) y alta de usuarios
 │   ├── priceSnapshotService.ts ← Snapshot de precios, detección de cambios y TTL de auditoría
 │   ├── geminiService.ts       ← Optimización con Gemini (BYOK) + prueba de API key
 │   ├── soundHapticService.ts  ← Feedback sonoro/háptico del modo móvil
@@ -334,7 +336,9 @@ El control real de acceso a los datos son las **reglas de Firestore**, versionad
 
 **Qué permiten:**
 
-- Cada usuario autenticado puede leer y escribir **únicamente** su propio documento `users/{suUid}` y sus subcolecciones (por ejemplo `users/{suUid}/snapshots/{siteId}`, los snapshots de precios).
+- Cada usuario autenticado puede leer y escribir **únicamente** su propio documento `users/{suUid}` y sus subcolecciones (por ejemplo `users/{suUid}/snapshots/{siteId}`, los snapshots de precios), **y sólo si su email está habilitado** en `access/{email}` (FEAT-0004).
+- `access/{email}` (`role: admin|user`, `active`): la gestiona sólo el administrador. Cada cuenta puede leer su propia entrada y anotar su último ingreso (`lastSeenAt`). El administrador no puede quitarse el rol ni deshabilitarse.
+- `config/bootstrap`: marca que ya hay administrador. El primero que entra con las reglas publicadas toma el control desde la app (**Cuenta en la Nube → Ser el administrador**); después ya no se puede repetir.
 - Todo lo demás queda **denegado por defecto**, incluida la colección `rooms` (retirada en FIX-0012). Cualquier colección nueva debe habilitarse explícitamente en las reglas.
 
 **Despliegue (manual, desde tu máquina):**
@@ -346,6 +350,8 @@ npx firebase-tools deploy --only firestore:rules --project <TU_PROJECT_ID>
 > No hace falta instalar nada en el proyecto: `npx` baja `firebase-tools` de forma temporal. **No** commitees el id del proyecto, credenciales ni `.env`: el project id se pasa en la línea de comandos y la autenticación la resuelve tu sesión local de Firebase.
 
 > **Estado actual:** reglas desplegadas en el proyecto `wootag-cloud` y verificadas con el simulador de reglas (5/5 casos) y con un smoke test real de escritura en `users/{uid}/snapshots/{siteId}`.
+
+**Usuarios (FEAT-0004):** la app ya no tiene "Crear una cuenta". El administrador crea las cuentas desde **Cuenta en la Nube → Administrar usuarios** (email, contraseña y rol), las habilita, deshabilita o quita, y ve el alta y el último ingreso de cada una. Para eso Firebase tiene que permitir el alta de cuentas (Authentication → Settings → User actions → *Enable create (sign-up)* tildado): alguien que se cree una cuenta por fuera de la app no ve ni guarda nada porque no está en `access`. Quitar una cuenta de la lista le corta el acceso; para borrarla del todo se usa la consola (Authentication → Users).
 
 **Checklist de verificación (con dos cuentas, A y B):**
 

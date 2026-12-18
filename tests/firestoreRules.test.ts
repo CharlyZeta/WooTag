@@ -340,8 +340,12 @@ function functionReturnsOwnerCheck(rules: ParsedRules, functionName: string, own
  * llamada a una función definida cuyo cuerpo retorna esa misma comparación.
  * Cualquier condición más débil (p. ej. sólo `request.auth != null`) falla.
  */
-function assertOwnerGuard(condition: string, ownerParam: string, rules: ParsedRules, where: string): void {
-  if (hasInlineOwnerCheck(condition, ownerParam)) return;
+function assertOwnerGuard(fullCondition: string, ownerParam: string, rules: ParsedRules, where: string): void {
+  if (hasInlineOwnerCheck(fullCondition, ownerParam)) return;
+
+  // FEAT-0004: `isOwner(userId) && isEnabled()`. Sin `||`, cada `&&` sólo restringe
+  // más, así que basta con que el primer término sea la guarda de dueño.
+  const condition = fullCondition.includes('||') ? fullCondition : fullCondition.split(' && ')[0].trim();
 
   const functionName = ownerFunctionName(condition, ownerParam);
   expect(
