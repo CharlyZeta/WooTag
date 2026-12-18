@@ -21,6 +21,10 @@ import {
   fetchCategories,
   fetchAllCatalogProducts,
   WOO_AUTH_ERROR_MESSAGE,
+  mapSocialProduct,
+  searchSocialProducts,
+  fetchCostoxdOptions,
+  fetchProductImageDataUrl,
 } from './wooService';
 import type { WooConfig } from '../types';
 
@@ -755,5 +759,75 @@ describe('La suite no afirma credenciales en la URL (FIX-0016 AC-003)', () => {
     }
 
     expect(found).toEqual([]);
+  });
+});
+
+// ─── FEAT-0003 ────────────────────────────────────────────────────────────────
+
+describe('FEAT-0003 mapSocialProduct', () => {
+  it('usa el precio vigente y filtra la meta a _cxd_*', () => {
+    const p = mapSocialProduct({
+      id: 7, sku: 'FR7000', name: 'Freidora', type: 'simple',
+      short_description: '<p>Hola <b>mundo</b></p>',
+      regular_price: '100000', sale_price: '90000', price: '90000',
+      stock_status: 'onbackorder',
+      images: [{ src: 'https://t.com/a.webp' }],
+      meta_data: [{ key: '_cxd_p30', value: '13400.00' }, { key: '_otro', value: 'x' }],
+    });
+    expect(p.activePrice).toBe(90000);
+    expect(p.salePrice).toBe(90000);
+    expect(p.description).toBe('Hola mundo');
+    expect(p.stockStatus).toBe('onbackorder');
+    expect(p.cxdMeta).toEqual([{ key: '_cxd_p30', value: '13400.00' }]);
+  });
+  it('sin oferta: salePrice null y precio vigente = regular', () => {
+    const p = mapSocialProduct({ id: 1, regular_price: '500', sale_price: '', price: '' });
+    expect(p.salePrice).toBeNull();
+    expect(p.activePrice).toBe(500);
+  });
+});
+
+describe('FEAT-0003 searchSocialProducts / fetchCostoxdOptions', () => {
+  const cfg = { url: 'https://t.com', consumerKey: 'ck', consumerSecret: 'cs' };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('prueba SKU y luego nombre', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => [] })
+      .mockResolvedValueOnce({ ok: true, json: async () => [{ id: 3, name: 'X', price: '10' }] });
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await searchSocialProducts('frei', cfg);
+    expect(r).toHaveLength(1);
+    expect(fetchMock.mock.calls[0][0]).toContain('sku=frei');
+    expect(fetchMock.mock.calls[1][0]).toContain('search=frei');
+  });
+
+  it('AF-01: endpoint inexistente → null', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }));
+    expect(await fetchCostoxdOptions(cfg)).toBeNull();
+  });
+
+  it('devuelve opciones del endpoint', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ version: '3.5.0', opciones: { descuento: 8 } }) }));
+    expect(await fetchCostoxdOptions(cfg)).toEqual({ descuento: 8 });
+    expect((fetch as any).mock.calls[0][0]).toBe('https://t.com/wp-json/wc/cxd/v1/opciones');
+  });
+});
+
+describe('FEAT-0003 fetchProductImageDataUrl (AF-03)', () => {
+  const cfg = { url: 'https://t.com', consumerKey: 'ck', consumerSecret: 'cs' };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('arma el data URL con la respuesta del plugin', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ mime: 'image/webp', data: 'QUJD' }) }));
+    expect(await fetchProductImageDataUrl(15348, cfg)).toBe('data:image/webp;base64,QUJD');
+    expect((fetch as any).mock.calls[0][0]).toBe('https://t.com/wp-json/wc/cxd/v1/imagen/15348');
+  });
+
+  it('rechaza tipos que no son imagen y errores', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ mime: 'text/html', data: 'QUJD' }) }));
+    expect(await fetchProductImageDataUrl(1, cfg)).toBeNull();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }));
+    expect(await fetchProductImageDataUrl(1, cfg)).toBeNull();
   });
 });

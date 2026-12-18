@@ -1,5 +1,19 @@
 # Changelog - WooTag AI Generator
 
+## [2.6.0] - 2026-12-18
+### Added
+- **Contrato SDD-GL FEAT-0003 (generador de imágenes para redes)**: nueva pestaña principal **Imágenes**, migrada de la app de escritorio "Dual Piezas".
+  - Busca el producto en WooCommerce (SKU o nombre, incluye variables) y arma piezas de historia 1080×1920, 4:5 1080×1350 y cuadrado 1080×1080 con vista previa en vivo y descarga PNG generada en el navegador.
+  - Precio con transferencia y planes por día calculados con la misma fórmula del plugin *Visor de Planes PxD* (`utils/dailyPlans.ts`), leyendo sus parámetros de `GET /wp-json/wc/cxd/v1/opciones` (plugin 3.5.0). Respaldo: meta `_cxd_p*` del producto.
+  - Redondeo configurable de la transferencia ($10/$100/$1.000, hacia abajo o arriba). "Disponible para reserva" muestra la etiqueta "Reservar".
+  - Marca configurable (logo, colores, textos, composición) guardada en `localStorage` y en el perfil cloud (`socialBrand`).
+  - La plantilla corre en un iframe sin scripts y con CSP propia; todo texto se escapa.
+- Si la tienda no manda CORS en las fotos, se piden a `GET /wp-json/wc/cxd/v1/imagen/{id}` del plugin 3.5.1 (base64 por la API REST autenticada).
+- Dependencia `html-to-image` (sólo en el chunk diferido de la pestaña).
+- Tests: `utils/dailyPlans.test.ts` (18), `components/social/template.test.ts` (13), `utils/pieceRender.test.ts` (3) y 7 nuevos en `services/wooService.test.ts`. Suite completa en **362 tests / 41 archivos**.
+### Notes
+- El hosting sirve `wp-content/uploads` con nginx y no aplica `.htaccess`; por eso la foto se obtiene por la ruta del plugin.
+
 ## [2.5.25] - 2026-11-05
 ### Fixed
 - **Contrato SDD-GL FIX-0034 (el header del panel se desbordaba)**:
