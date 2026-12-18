@@ -159,7 +159,7 @@ const UsersAdminModal: React.FC<Props> = ({ onClose, adminSites = [] }) => {
 
   const handleToggleSite = (entry: AccessEntry, id: string) => {
     const siteIds = toggle(entry.sites, id);
-    run(
+    return run(
       entry.email,
       () => assignSites({ email: entry.email, siteIds, adminSites, entries: entries ?? [], adminEmail: myEmail }),
       `Tiendas de ${entry.email} actualizadas.`,
