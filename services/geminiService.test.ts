@@ -42,7 +42,7 @@ vi.mock('@google/genai', () => {
 });
 
 // Importar después del mock
-import { optimizeDescription, testGeminiApiKey } from './geminiService';
+import { optimizeDescription, testGeminiApiKey, GEMINI_MODEL } from './geminiService';
 import { AI_KEY_STORAGE_KEY } from '../utils/aiKeyStorage';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -387,5 +387,62 @@ describe('AC-007 — la clave no se filtra fuera de localStorage (FIX-0018 AC-00
     // Los payloads que se envían a Firestore no se construyen con la utilidad BYOK.
     expect(cloudProfiles).not.toMatch(/getAiKey|setAiKey|hasAiKey|maskAiKey/);
     expect(priceSnapshot).not.toMatch(/getAiKey|setAiKey|hasAiKey|maskAiKey/);
+  });
+});
+
+// ─── 5. FIX-0035: modelo vigente y error de modelo retirado ──────────────────
+
+describe('FIX-0035 — modelo de Gemini vigente', () => {
+  const RETIRED_MODEL_ERROR = Object.assign(
+    new Error('models/gemini-2.0-flash is not found for API version v1beta, or is not supported for generateContent.'),
+    { status: 404 },
+  );
+
+  it('FIX-0035-AC-001: optimizeDescription llama al modelo vigente (no a gemini-2.0-flash)', async () => {
+    mockGenerateContent.mockResolvedValueOnce({ text: 'Frase corta' });
+
+    await optimizeDescription('Remera', 'Descripción');
+
+    expect(GEMINI_MODEL).toBe('gemini-3.5-flash-lite');
+    expect(mockGenerateContent).toHaveBeenCalledWith(expect.objectContaining({ model: GEMINI_MODEL }));
+  });
+
+  it('FIX-0035-AC-001: testGeminiApiKey usa el mismo modelo vigente', async () => {
+    mockGenerateContent.mockResolvedValueOnce({ text: 'OK' });
+
+    const result = await testGeminiApiKey('AIza-clave-valida');
+
+    expect(result.ok).toBe(true);
+    expect(mockGenerateContent).toHaveBeenCalledWith(expect.objectContaining({ model: GEMINI_MODEL }));
+  });
+
+  it('FIX-0035-AC-002: el código no referencia modelos de Gemini dados de baja', () => {
+    const code = stripComments(readSource('./geminiService.ts'));
+
+    expect(code).not.toMatch(/gemini-2\.0|gemini-1\.5/);
+    // Un único punto de verdad: ningún literal de modelo fuera de GEMINI_MODEL.
+    expect(code.match(/'gemini-[^']+'/g)).toEqual([`'${GEMINI_MODEL}'`]);
+  });
+
+  it('FIX-0035-AC-003: un 404 de modelo retirado al probar la clave NO culpa a la API key', async () => {
+    mockGenerateContent.mockRejectedValueOnce(RETIRED_MODEL_ERROR);
+
+    const result = await testGeminiApiKey('AIza-clave-valida');
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/ya no está disponible/i);
+    expect(result.error).not.toMatch(/no es válida/i);
+  });
+
+  it('FIX-0035-AC-003: un 404 de modelo retirado al optimizar conserva la descripción y avisa', async () => {
+    mockGenerateContent.mockRejectedValueOnce(RETIRED_MODEL_ERROR);
+
+    const result = await optimizeDescription('Remera', 'Descripción original');
+
+    expect(result).toEqual({
+      ok: false,
+      description: 'Descripción original',
+      error: expect.stringMatching(/ya no está disponible/i),
+    });
   });
 });

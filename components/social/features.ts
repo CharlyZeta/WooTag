@@ -21,8 +21,37 @@ const RULES: [Icon, RegExp][] = [
   ['peso', /\bpeso\b|\bkg\b/i],
 ];
 
+const isUpper = (c: string) => c !== c.toLowerCase() && c === c.toUpperCase();
+
+/**
+ * FIX-0036: corta una línea corrida tipo "Pava 1,5L Espesor del acero: 0,40 mm Peso: 0,36 kg"
+ * antes de cada rótulo ("Palabra …:"), buscando hacia atrás la palabra con mayúscula que lo abre.
+ * Sin expresiones regulares para no tener backtracking.
+ */
+export function splitLabels(line: string): string[] {
+  const words = line.split(' ').filter(Boolean);
+  const starts: number[] = [];
+  words.forEach((w, i) => {
+    if (!w.endsWith(':') || w.length < 2) return;
+    for (let j = i; j >= 0 && i - j < 4; j--) {
+      if (isUpper(words[j][0])) { starts.push(j); return; }
+    }
+  });
+  if (starts.length < 2) return [line];
+  const cuts = [...new Set(starts.filter((n) => n > 0))].sort((a, b) => a - b);
+  const out: string[] = [];
+  let from = 0;
+  for (const cut of cuts) { out.push(words.slice(from, cut).join(' ')); from = cut; }
+  out.push(words.slice(from).join(' '));
+  return out.filter(Boolean);
+}
+
 export function splitSpecs(specs: string): string[] {
-  return specs.split(/\r?\n|;|•/).map((l) => l.replace(/^[\s\-*·]+/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return specs
+    .split(/\r?\n|;|•/)
+    .map((l) => l.replace(/^[\s\-*·]+/, '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .flatMap(splitLabels);
 }
 
 const clip = (s: string) => {

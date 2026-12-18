@@ -22,6 +22,7 @@ import {
   fetchAllCatalogProducts,
   WOO_AUTH_ERROR_MESSAGE,
   mapSocialProduct,
+  htmlToLines,
   searchSocialProducts,
   fetchCostoxdOptions,
   fetchProductImageDataUrl,
@@ -784,6 +785,21 @@ describe('FEAT-0003 mapSocialProduct', () => {
     const p = mapSocialProduct({ id: 1, regular_price: '500', sale_price: '', price: '' });
     expect(p.salePrice).toBeNull();
     expect(p.activePrice).toBe(500);
+  });
+});
+
+describe('FIX-0036 specs con saltos de línea', () => {
+  it('respeta <br>, párrafos e ítems y no repite líneas', () => {
+    const p = mapSocialProduct({
+      id: 1,
+      short_description: '<p>Pava 1,5L<br>Espesor del acero: 0,40 mm</p>',
+      description: '<ul><li>Peso: 0,36 kg</li><li>pava 1,5l</li></ul>',
+    });
+    expect(p.specs).toBe('Pava 1,5L\nEspesor del acero: 0,40 mm\nPeso: 0,36 kg');
+    expect(p.description).toBe('Pava 1,5L Espesor del acero: 0,40 mm');
+  });
+  it('une las celdas de una tabla con dos puntos', () => {
+    expect(htmlToLines('<table><tr><th>Peso</th><td>0,36 kg</td></tr></table>')).toEqual(['Peso: 0,36 kg']);
   });
 });
 

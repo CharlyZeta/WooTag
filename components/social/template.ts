@@ -94,7 +94,9 @@ body.square { height:1080px; gap:10px; }
 .portrait .desc { font-size:26px; }
 .square .desc { font-size:23px; }
 .portrait .main, .square .main { flex-direction:row; gap:24px; }
-.portrait .side, .square .side { width:470px; justify-content:center; gap:14px; }
+/* FIX-0036: la columna de precios toma el ancho de su contenido (máx. 470 px) y la foto ocupa el resto, centrada. */
+.portrait .side, .square .side { flex:none; width:max-content; max-width:470px; min-width:300px; justify-content:center; gap:14px; }
+.portrait .photo img, .square .photo img { object-position:50% 50%; }
 .portrait .price, .square .price { font-size:22px; }
 .portrait .price b, .square .price b { font-size:30px; }
 .portrait .price.transfer, .square .price.transfer { font-size:25px; }
