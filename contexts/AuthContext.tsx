@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth';
 import { auth } from '../services/firebase';
 import {
+  AccessEntry,
   AccessStatus,
   ACCESS_CHECK_TIMEOUT_MS,
   canUseCloud,
@@ -26,6 +27,8 @@ interface AuthContextType {
   /** Cuenta de Firebase con sesión iniciada, esté habilitada o no. */
   authUser: User | null;
   access: AccessStatus;
+  /** Entrada de `access` de la cuenta (tiendas asignadas, permisos). FEAT-0005. */
+  accessEntry: AccessEntry | null;
   isAdmin: boolean;
   loading: boolean;
   login: (email: string, pass: string) => Promise<unknown>;
@@ -43,7 +46,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authResolved, setAuthResolved] = useState(false);
   // El estado se guarda junto con el email al que corresponde: si cambia la
   // cuenta, el estado anterior no se aplica a la nueva ni por un instante.
-  const [accessState, setAccessState] = useState<{ email: string | null; status: AccessStatus }>({ email: null, status: 'loading' });
+  const [accessState, setAccessState] = useState<{ email: string | null; status: AccessStatus; entry?: AccessEntry | null }>({ email: null, status: 'loading' });
   // La app se muestra recién cuando se sabe si hay sesión y si está habilitada,
   // para no arrancar sin nube y después "loguearse" sola.
   const [ready, setReady] = useState(false);
@@ -79,9 +82,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAccessState(prev => (prev.email === email && prev.status === 'loading' ? { email, status: 'unknown' } : prev));
       setReady(true);
     }, ACCESS_CHECK_TIMEOUT_MS);
-    const unsubscribe = watchAccess(email, status => {
+    const unsubscribe = watchAccess(email, (status, entry) => {
       clearTimeout(timeout);
-      setAccessState({ email, status });
+      setAccessState({ email, status, entry });
       setReady(true);
       if ((status === 'admin' || status === 'allowed') && touchedRef.current !== email) {
         touchedRef.current = email;
@@ -106,6 +109,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     currentUser: authUser && canUseCloud(access) ? authUser : null,
     authUser,
     access,
+    accessEntry: authUser && accessState.email === email ? accessState.entry ?? null : null,
     isAdmin: Boolean(authUser) && access === 'admin',
     loading: !ready,
     login,

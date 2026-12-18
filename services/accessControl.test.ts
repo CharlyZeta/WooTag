@@ -51,7 +51,16 @@ vi.mock('firebase/auth', () => ({
 
 vi.mock('./firebase', () => ({ auth: { name: 'main-auth' }, db: { name: 'db' } }));
 
+// Ofuscación determinista para poder comparar (la real es AES-GCM con sal aleatoria).
+vi.mock('../utils/crypto', () => ({
+  encryptSecret: async (text: string, key: string) => `enc(${key}):${text}`,
+  decryptSecret: async (text: string, key: string) => text.replace(`enc(${key}):`, ''),
+}));
+
 import {
+  assignSites,
+  publishSharedSite,
+  subscribeSharedSites,
   canUseCloud,
   claimFirstAdmin,
   createUserAccount,
@@ -181,7 +190,7 @@ describe('FEAT-0004 — acciones', () => {
 
   it('feat-0004-ac004: crear cuenta usa una instancia aparte en memoria y no toca la sesión del admin', async () => {
     mockCreateUser.mockResolvedValueOnce({ user: { uid: 'n1' } });
-    const result = await createUserAccount('Nuevo@Dual.com', 'clave123', 'user', 'Boss@Dual.com');
+    const result = await createUserAccount('Nuevo@Dual.com', 'clave123', { role: 'user', sites: ['s1'], canAddOwnSites: false }, 'Boss@Dual.com');
 
     expect(result).toEqual({ created: true });
     expect(mockInitializeApp).toHaveBeenCalledWith({ apiKey: 'k', projectId: 'p' }, 'wootag-user-admin');
@@ -191,13 +200,13 @@ describe('FEAT-0004 — acciones', () => {
     expect(mockSignOut).not.toHaveBeenCalledWith({ name: 'main-auth' });
     expect(mockSetDoc).toHaveBeenCalledWith(
       { path: 'access/nuevo@dual.com' },
-      { role: 'user', active: true, createdAt: 'SERVER_TS', createdBy: 'boss@dual.com' },
+      { role: 'user', active: true, createdAt: 'SERVER_TS', createdBy: 'boss@dual.com', sites: ['s1'], canAddOwnSites: false },
     );
   });
 
   it('feat-0004-af03: si el email ya tenía cuenta, sólo la habilita', async () => {
     mockCreateUser.mockRejectedValueOnce({ code: 'auth/email-already-in-use' });
-    const result = await createUserAccount('viejo@dual.com', 'clave123', 'admin', 'boss@dual.com');
+    const result = await createUserAccount('viejo@dual.com', 'clave123', { role: 'admin' }, 'boss@dual.com');
     expect(result).toEqual({ created: false });
     expect(mockSetDoc).toHaveBeenCalledWith(
       { path: 'access/viejo@dual.com' },
@@ -207,7 +216,7 @@ describe('FEAT-0004 — acciones', () => {
 
   it('otro error al crear la cuenta no habilita nada', async () => {
     mockCreateUser.mockRejectedValueOnce({ code: 'auth/weak-password' });
-    await expect(createUserAccount('x@dual.com', '123', 'user', 'boss@dual.com')).rejects.toMatchObject({ code: 'auth/weak-password' });
+    await expect(createUserAccount('x@dual.com', '123', { role: 'user' }, 'boss@dual.com')).rejects.toMatchObject({ code: 'auth/weak-password' });
     expect(mockSetDoc).not.toHaveBeenCalled();
   });
 
@@ -240,5 +249,64 @@ describe('FEAT-0004 — acciones', () => {
     expect(describeAdminError({ code: 'auth/admin-restricted-operation' })).toMatch(/Enable create \(sign-up\)/);
     expect(describeAdminError({ code: 'permission-denied' })).toMatch(/reglas/);
     expect(describeAdminError({})).toMatch(/error desconocido/);
+  });
+});
+
+describe('FEAT-0005 — tiendas compartidas', () => {
+  const dual = { id: 's1', name: 'Dual', url: 'https://dual', consumerKey: 'ck', consumerSecret: 'cs', lastUsed: 5 };
+  const outlet = { id: 's2', name: 'Outlet', url: 'https://outlet', consumerKey: 'ck2', consumerSecret: 'cs2', lastUsed: 0 };
+
+  it('feat-0005-br001: entradas viejas sin campos cuentan sin tiendas y con permiso', () => {
+    const entry = parseAccessEntry('a@b.com', { role: 'user', active: true });
+    expect(entry.sites).toEqual([]);
+    expect(entry.canAddOwnSites).toBe(true);
+    const restricted = parseAccessEntry('a@b.com', { role: 'user', active: true, sites: ['s1', 7], canAddOwnSites: false });
+    expect(restricted.sites).toEqual(['s1']);
+    expect(restricted.canAddOwnSites).toBe(false);
+  });
+
+  it('feat-0005-br003: publica la tienda con las claves ofuscadas y sin lastUsed', async () => {
+    await publishSharedSite(dual, 'Boss@Dual.com');
+    expect(mockSetDoc).toHaveBeenCalledWith({ path: 'sharedSites/s1' }, {
+      name: 'Dual', url: 'https://dual', consumerKey: 'enc(s1):ck', consumerSecret: 'enc(s1):cs',
+      updatedAt: 'SERVER_TS', updatedBy: 'boss@dual.com',
+    });
+  });
+
+  it('feat-0005-ac002: asignar publica las nuevas, guarda la lista y borra las que nadie usa', async () => {
+    const entries = [
+      parseAccessEntry('ana@d.com', { role: 'user', active: true, sites: ['s1', 's3', 's4'] }),
+      parseAccessEntry('beto@d.com', { role: 'user', active: true, sites: ['s4'] }),
+    ];
+    await assignSites({ email: 'Ana@d.com', siteIds: ['s2'], adminSites: [dual, outlet], entries, adminEmail: 'boss@d.com' });
+    expect(mockSetDoc).toHaveBeenCalledWith({ path: 'sharedSites/s2' }, expect.objectContaining({ url: 'https://outlet' }));
+    expect(mockUpdateDoc).toHaveBeenCalledWith({ path: 'access/ana@d.com' }, { sites: ['s2'] });
+    // s1 y s3 ya no las usa nadie; s4 la sigue usando beto.
+    expect(mockDeleteDoc).toHaveBeenCalledWith({ path: 'sharedSites/s1' });
+    expect(mockDeleteDoc).toHaveBeenCalledWith({ path: 'sharedSites/s3' });
+    expect(mockDeleteDoc).not.toHaveBeenCalledWith({ path: 'sharedSites/s4' });
+  });
+
+  it('feat-0005-ac003: sigue las asignadas, las descifra y avisa cuando respondieron todas', async () => {
+    const handlers: Record<string, (snap: unknown) => void> = {};
+    mockOnSnapshot.mockImplementation((ref: { path: string }, onNext) => {
+      handlers[ref.path] = onNext;
+      return () => undefined;
+    });
+    const calls: Array<[string[], boolean]> = [];
+    const stop = subscribeSharedSites(['s1', 's2'], (sites, ready) => calls.push([sites.map(s => `${s.id}:${s.consumerKey}`), ready]));
+    handlers['sharedSites/s1'](snap({ name: 'Dual', url: 'https://dual', consumerKey: 'enc(s1):ck', consumerSecret: 'enc(s1):cs' }));
+    await vi.waitFor(() => expect(calls.at(-1)).toEqual([['s1:ck'], false]));
+    handlers['sharedSites/s2'](snap(null));
+    await vi.waitFor(() => expect(calls.at(-1)).toEqual([['s1:ck'], true]));
+    stop();
+    mockOnSnapshot.mockReset();
+  });
+
+  it('sin tiendas asignadas responde enseguida con lista vacía', () => {
+    const calls: Array<[number, boolean]> = [];
+    subscribeSharedSites([], (sites, ready) => calls.push([sites.length, ready]));
+    expect(calls).toEqual([[0, true]]);
+    expect(mockOnSnapshot).not.toHaveBeenCalled();
   });
 });

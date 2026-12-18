@@ -426,7 +426,7 @@ export const CloudLoginModal: React.FC<CloudLoginModalProps> = ({
       </div>
       {isUsersOpen && (
         <Suspense fallback={null}>
-          <UsersAdminModal onClose={() => setIsUsersOpen(false)} />
+          <UsersAdminModal onClose={() => setIsUsersOpen(false)} adminSites={wooSites} />
         </Suspense>
       )}
     </div>

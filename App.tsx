@@ -22,6 +22,8 @@ import { msUntilExpiry } from './utils/sessionTtl';
 import { fetchAllCatalogProducts } from './services/wooService';
 import { CheckCircle2, Smartphone, Tags, ImageIcon } from 'lucide-react';
 import { parseBrand, type Brand } from './components/social/brand';
+import { subscribeSharedSites } from './services/accessControl';
+import { decideSiteAction, visibleSites } from './utils/sharedSitePolicy';
 
 
 // Identificador único por dispositivo/navegador — persiste en localStorage
@@ -58,7 +60,7 @@ export default function App() {
   const [activeSiteId, setActiveSiteId] = useState<string | null>(() => localStorage.getItem(ACTIVE_SITE_KEY));
   const [loadingSession, setLoadingSession] = useState(true);
   const [isConnectionModalOpen, setIsConnectionModalOpen] = useState(false);
-  const { currentUser } = useAuth();
+  const { currentUser, accessEntry, isAdmin } = useAuth();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [isCloudProfileLoaded, setIsCloudProfileLoaded] = useState(false);
 
@@ -162,6 +164,21 @@ export default function App() {
   // Referencias para controlar la sincronización de WooCommerce y evitar bucles de escritura
   const sessionRef = useRef<AuthSession | null>(null);
   sessionRef.current = session;
+
+  // FEAT-0005: tiendas que el administrador le asignó a esta cuenta. Viven aparte
+  // de `wooSites` (las propias) y nunca se copian al perfil de la cuenta.
+  const [sharedSites, setSharedSites] = useState<WooSite[]>([]);
+  const [sharedSitesReady, setSharedSitesReady] = useState(false);
+  const sharedIdsRef = useRef<Set<string>>(new Set());
+  sharedIdsRef.current = new Set(sharedSites.map(s => s.id));
+  const previousSharedIdsRef = useRef<Set<string>>(new Set());
+  // Ids asignados según `access` (se conocen antes de que carguen las tiendas).
+  const assignedIdsRef = useRef<Set<string>>(new Set());
+  assignedIdsRef.current = new Set(currentUser && !isAdmin ? accessEntry?.sites ?? [] : []);
+  const isAssignedSite = (id: string | null | undefined): boolean =>
+    Boolean(id) && (assignedIdsRef.current.has(id as string) || sharedIdsRef.current.has(id as string));
+  const canAddOwnSites = !currentUser || isAdmin || !accessEntry || accessEntry.canAddOwnSites;
+  const assignedSiteIdsKey = currentUser && !isAdmin ? (accessEntry?.sites ?? []).join('|') : '';
 
   const lastSyncedData = useRef<{
     wooSites?: WooSite[];
@@ -337,7 +354,7 @@ export default function App() {
             const encrypted = encrypt(newSession);
             localStorage.setItem(SESSION_KEY, encrypted);
           }
-        } else if (sessionRef.current) {
+        } else if (sessionRef.current && !isAssignedSite(sessionRef.current.siteId)) {
           // No hay sitios en la nube, pero el usuario tiene una sesión local activa (modo invitado previo)
           // Migrar la sesión local de WooCommerce al perfil del usuario en la nube
           const localSession = sessionRef.current;
@@ -476,7 +493,9 @@ export default function App() {
         // conectar de forma automática
         const activeSite = cloudData.wooSites.find(s => s.id === cloudData.activeSiteId) || cloudData.wooSites[0];
         
-        if (activeSite && (!sessionRef.current || sessionRef.current.siteId !== activeSite.id)) {
+        // FEAT-0005: si la cuenta usa una tienda asignada, no se la cambia por una propia.
+        const usingShared = isAssignedSite(sessionRef.current?.siteId) || isAssignedSite(cloudData.activeSiteId);
+        if (!usingShared && activeSite && (!sessionRef.current || sessionRef.current.siteId !== activeSite.id)) {
           const wooConfig: WooConfig = {
             url: activeSite.url,
             consumerKey: activeSite.consumerKey,
@@ -505,9 +524,15 @@ export default function App() {
     return unsubscribe;
   }, [currentUser, isCloudProfileLoaded, addToast]);
 
+  // FEAT-0005: la sesión de una tienda asignada no se guarda en el perfil (sus
+  // claves sólo viven en `sharedSites`, así quitarla corta el acceso).
+  const sessionIsShared = Boolean(session?.siteId && sharedSites.some(s => s.id === session.siteId));
+  const cloudSession = useMemo(() => (sessionIsShared ? null : session), [session, sessionIsShared]);
+
   // Sync de wooSites, activeSiteId y wooSession hacia la nube con debounce
   useEffect(() => {
     if (!currentUser || !isCloudProfileLoaded) return;
+    const session = cloudSession;
 
     const prev = lastSyncedData.current;
     const isSameSites = JSON.stringify(prev.wooSites) === JSON.stringify(wooSites);
@@ -546,7 +571,7 @@ export default function App() {
     }, 1000);
 
     return () => clearTimeout(timer);
-  }, [wooSites, activeSiteId, session, currentUser, isCloudProfileLoaded]);
+  }, [wooSites, activeSiteId, cloudSession, currentUser, isCloudProfileLoaded]);
 
   // FEAT-0001 / FIX-0014: Ejecución de la auditoría de precios contra el snapshot de Firestore.
   // `force = true` (botón del modal) saltea el TTL y siempre descarga el catálogo completo.
@@ -708,10 +733,13 @@ export default function App() {
       lastUsed: Date.now()
     };
 
-    setWooSites(prev => {
-      const filtered = prev.filter(s => s.id !== targetSiteId && s.url !== wooConfig.url);
-      return [siteData, ...filtered];
-    });
+    // FEAT-0005: una tienda asignada no se copia a las tiendas propias.
+    if (!isAssignedSite(targetSiteId)) {
+      setWooSites(prev => {
+        const filtered = prev.filter(s => s.id !== targetSiteId && s.url !== wooConfig.url);
+        return [siteData, ...filtered];
+      });
+    }
 
     setActiveSiteId(targetSiteId);
     localStorage.setItem(ACTIVE_SITE_KEY, targetSiteId);
@@ -738,6 +766,50 @@ export default function App() {
     }
   };
 
+  // FEAT-0005: tiendas asignadas por el administrador, en vivo.
+  useEffect(() => {
+    if (!assignedSiteIdsKey) {
+      setSharedSites([]);
+      setSharedSitesReady(true);
+      return;
+    }
+    setSharedSitesReady(false);
+    return subscribeSharedSites(assignedSiteIdsKey.split('|'), (sites, ready) => {
+      setSharedSites(sites);
+      setSharedSitesReady(ready);
+    });
+  }, [assignedSiteIdsKey]);
+
+  // FEAT-0005: conectar sola a una tienda asignada, o cortar la sesión si se la
+  // quitaron o si la cuenta no puede usar tiendas propias.
+  useEffect(() => {
+    if (!currentUser || !isCloudProfileLoaded || !sharedSitesReady) return;
+    const action = decideSiteAction({
+      sessionSiteId: session?.siteId ?? null,
+      hasSession: Boolean(session),
+      sharedSites,
+      previousSharedIds: previousSharedIdsRef.current,
+      ownSites: wooSites,
+      canAddOwnSites,
+      preferredSiteId: activeSiteId,
+    });
+    previousSharedIdsRef.current = new Set(sharedSites.map(s => s.id));
+    if (action.type === 'disconnect') {
+      setSession(null);
+      setActiveSiteId(null);
+      localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(ACTIVE_SITE_KEY);
+      addToast('Esa tienda ya no está disponible para tu cuenta', 'info');
+    } else if (action.type === 'connect') {
+      handleConnect(action.site, { id: 0, name: 'Usuario Cloud', slug: '', roles: [] }, true, action.site.id);
+    }
+    // handleConnect se recrea en cada render: se decide sólo cuando cambian los datos.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser, isCloudProfileLoaded, sharedSitesReady, sharedSites, session, wooSites, canAddOwnSites, activeSiteId, addToast]);
+
+  const shownSites = useMemo(() => visibleSites(sharedSites, wooSites, canAddOwnSites), [sharedSites, wooSites, canAddOwnSites]);
+  const sharedSiteIds = useMemo(() => new Set(sharedSites.map(s => s.id)), [sharedSites]);
+
   const handleDisconnect = () => {
     setSession(null);
     localStorage.removeItem(SESSION_KEY);
@@ -746,6 +818,11 @@ export default function App() {
 
   const handleForcePushWooSession = async () => {
     if (!currentUser || !session) return;
+    // FEAT-0005: las claves de una tienda asignada no se copian al perfil.
+    if (isAssignedSite(session.siteId)) {
+      addToast('Esta tienda la asigna el administrador: ya está en la nube', 'info');
+      return;
+    }
 
     const targetSiteId = session.siteId || Math.random().toString(36).substring(2, 9);
     const siteData: WooSite = {
@@ -872,7 +949,9 @@ export default function App() {
         onClose={() => setIsConnectionModalOpen(false)}
         onConnect={handleConnect}
         currentConfig={session?.config ?? null}
-        wooSites={wooSites}
+        wooSites={shownSites}
+        sharedSiteIds={sharedSiteIds}
+        canAddSites={canAddOwnSites}
         activeSiteId={activeSiteId}
         onSelectSite={handleSelectSite}
         onDeleteSite={handleDeleteSite}
@@ -903,7 +982,7 @@ export default function App() {
           onPrint={handlePrint}
           printLog={printLog}
           onClearPrintLog={() => setPrintLog([])}
-          wooSites={wooSites}
+          wooSites={shownSites}
           activeSiteId={activeSiteId}
           onForcePushWooSession={handleForcePushWooSession}
           deviceId={MY_DEVICE_ID}

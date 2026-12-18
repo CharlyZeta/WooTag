@@ -15,7 +15,8 @@ service cloud.firestore {
     }
 
     // FEAT-0004: lista de cuentas habilitadas, una por email (en minúsculas).
-    //   { role: 'admin' | 'user', active: bool, createdAt, createdBy, lastSeenAt? }
+    //   { role: 'admin' | 'user', active: bool, createdAt, createdBy, lastSeenAt?,
+    //     sites?: [siteId] (FEAT-0005), canAddOwnSites?: bool (FEAT-0005) }
     // Sólo el administrador la gestiona. Cada usuario puede leer su propia entrada
     // y anotar su último ingreso (`lastSeenAt`), nada más.
     match /access/{email} {
@@ -28,6 +29,20 @@ service cloud.firestore {
                     || touchesOwnLastSeen(email);
 
       allow delete: if isAdmin() && !isSelf(email);
+    }
+
+    // FEAT-0005: tiendas que el administrador comparte. Una cuenta habilitada sólo
+    // puede leer las que figuran en `sites` de su entrada en `access`; escribir,
+    // sólo el administrador. (Los listados de la colección quedan para el admin:
+    // un usuario lee cada tienda por su id.)
+    match /sharedSites/{siteId} {
+      allow read: if isAdmin() || (isEnabled() && siteId in myEntry().get('sites', []));
+      allow create, update: if isAdmin()
+                            && request.resource.data.keys().hasOnly(['name', 'url', 'consumerKey', 'consumerSecret', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.url is string
+                            && request.resource.data.consumerKey is string
+                            && request.resource.data.consumerSecret is string;
+      allow delete: if isAdmin();
     }
 
     // FEAT-0004: marca de que el primer administrador ya se asignó. Se crea una
@@ -64,6 +79,10 @@ service cloud.firestore {
           && myEmail() == email;
     }
 
+    function myEntry() {
+      return get(accessPath(myEmail())).data;
+    }
+
     function isEnabled() {
       return request.auth.token.email != null
           && exists(accessPath(myEmail()))
@@ -78,7 +97,9 @@ service cloud.firestore {
 
     function validEntry() {
       return request.resource.data.role in ['admin', 'user']
-          && request.resource.data.active is bool;
+          && request.resource.data.active is bool
+          && request.resource.data.get('sites', []) is list
+          && request.resource.data.get('canAddOwnSites', true) is bool;
     }
 
     // El administrador no puede quitarse a sí mismo el rol ni deshabilitarse.

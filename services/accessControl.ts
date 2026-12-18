@@ -28,6 +28,8 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { encryptSecret, decryptSecret } from '../utils/crypto';
+import type { WooSite } from '../types';
 
 export type AccessRole = 'admin' | 'user';
 
@@ -50,9 +52,18 @@ export interface AccessEntry {
   createdAt?: Date | null;
   createdBy?: string | null;
   lastSeenAt?: Date | null;
+  /** FEAT-0005: ids de las tiendas compartidas que puede usar. */
+  sites: string[];
+  /**
+   * FEAT-0005: si puede conectar tiendas propias además de las asignadas.
+   * Las entradas anteriores a FEAT-0005 no lo tienen y cuentan como `true`
+   * (así nadie pierde de golpe las tiendas que ya usaba).
+   */
+  canAddOwnSites: boolean;
 }
 
 export const ACCESS_COLLECTION = 'access';
+export const SHARED_SITES_COLLECTION = 'sharedSites';
 export const BOOTSTRAP_PATH = ['config', 'bootstrap'] as const;
 export const ACCESS_CHECK_TIMEOUT_MS = 8000;
 export const MIN_PASSWORD_LENGTH = 6;
@@ -75,6 +86,8 @@ export const parseAccessEntry = (email: string, data: Record<string, unknown> | 
   createdAt: toDate(data?.createdAt),
   createdBy: typeof data?.createdBy === 'string' ? data.createdBy : null,
   lastSeenAt: toDate(data?.lastSeenAt),
+  sites: Array.isArray(data?.sites) ? (data.sites as unknown[]).filter((id): id is string => typeof id === 'string') : [],
+  canAddOwnSites: data?.canAddOwnSites !== false,
 });
 
 export const statusFromEntry = (entry: AccessEntry): AccessStatus => {
@@ -86,16 +99,20 @@ export const statusFromEntry = (entry: AccessEntry): AccessStatus => {
  * Sigue en vivo el acceso de `email`: si el administrador lo deshabilita o lo
  * quita, el callback recibe el nuevo estado sin recargar la app.
  */
-export function watchAccess(email: string, onStatus: (status: AccessStatus) => void): () => void {
+export function watchAccess(
+  email: string,
+  onStatus: (status: AccessStatus, entry: AccessEntry | null) => void,
+): () => void {
   const key = normalizeEmail(email);
   let cancelled = false;
-  const emit = (status: AccessStatus) => { if (!cancelled) onStatus(status); };
+  const emit = (status: AccessStatus, entry: AccessEntry | null = null) => { if (!cancelled) onStatus(status, entry); };
 
   const unsubscribe = onSnapshot(
     doc(db, ACCESS_COLLECTION, key),
     (snap) => {
       if (snap.exists()) {
-        emit(statusFromEntry(parseAccessEntry(key, snap.data())));
+        const entry = parseAccessEntry(key, snap.data());
+        emit(statusFromEntry(entry), entry);
         return;
       }
       // Un "no existe" sacado de la caché local no es concluyente: se espera al servidor.
@@ -171,12 +188,20 @@ export interface CreateUserResult {
  * Crea la cuenta (email + contraseña) y la habilita en `access`. Si el email ya
  * tenía cuenta en Firebase, sólo la habilita.
  */
+export interface NewAccountOptions {
+  role: AccessRole;
+  /** FEAT-0005: ids de tiendas ya publicadas en `sharedSites`. */
+  sites?: string[];
+  canAddOwnSites?: boolean;
+}
+
 export async function createUserAccount(
   email: string,
   password: string,
-  role: AccessRole,
+  options: NewAccountOptions,
   adminEmail: string,
 ): Promise<CreateUserResult> {
+  const { role, sites = [], canAddOwnSites = false } = options;
   const key = normalizeEmail(email);
   let created = true;
   const second = getSecondaryAuth();
@@ -193,11 +218,16 @@ export async function createUserAccount(
     active: true,
     createdAt: serverTimestamp(),
     createdBy: normalizeEmail(adminEmail),
+    sites,
+    canAddOwnSites,
   });
   return { created };
 }
 
-export const updateAccessEntry = (email: string, patch: { role?: AccessRole; active?: boolean }): Promise<void> =>
+export const updateAccessEntry = (
+  email: string,
+  patch: { role?: AccessRole; active?: boolean; sites?: string[]; canAddOwnSites?: boolean },
+): Promise<void> =>
   updateDoc(doc(db, ACCESS_COLLECTION, normalizeEmail(email)), patch);
 
 /** Quita la cuenta de la lista. La cuenta de Firebase sigue existiendo, pero sin acceso. */
@@ -206,6 +236,104 @@ export const removeAccessEntry = (email: string): Promise<void> =>
 
 export const sendPasswordChangeEmail = (email: string): Promise<void> =>
   sendPasswordResetEmail(auth, normalizeEmail(email));
+
+// ─── FEAT-0005: tiendas compartidas ──────────────────────────────────────────
+// Cada tienda que el administrador asigna se guarda una sola vez en
+// `sharedSites/{siteId}` (mismo id que en su perfil). Las claves van ofuscadas
+// con el id (igual que en los perfiles: no es confidencialidad, el control real
+// son las reglas, que sólo dejan leerla a las cuentas activas que la tienen).
+
+/** Publica (o refresca) una tienda del administrador para poder asignarla. */
+export async function publishSharedSite(site: WooSite, adminEmail: string): Promise<void> {
+  await setDoc(doc(db, SHARED_SITES_COLLECTION, site.id), {
+    name: site.name,
+    url: site.url,
+    consumerKey: await encryptSecret(site.consumerKey, site.id),
+    consumerSecret: await encryptSecret(site.consumerSecret, site.id),
+    updatedAt: serverTimestamp(),
+    updatedBy: normalizeEmail(adminEmail),
+  });
+}
+
+/**
+ * Cambia las tiendas de una cuenta: publica las que se agregan (con las claves
+ * actuales del administrador), guarda la lista y borra de `sharedSites` las que
+ * ya no usa nadie.
+ */
+export async function assignSites(params: {
+  email: string;
+  siteIds: string[];
+  adminSites: WooSite[];
+  entries: AccessEntry[];
+  adminEmail: string;
+}): Promise<void> {
+  const { email, siteIds, adminSites, entries, adminEmail } = params;
+  const key = normalizeEmail(email);
+  const previous = entries.find((e) => e.email === key)?.sites ?? [];
+  for (const id of siteIds) {
+    const site = adminSites.find((s) => s.id === id);
+    if (site) await publishSharedSite(site, adminEmail);
+  }
+  await updateAccessEntry(key, { sites: siteIds });
+  const stillUsed = new Set(entries.filter((e) => e.email !== key).flatMap((e) => e.sites));
+  for (const id of previous) {
+    if (!siteIds.includes(id) && !stillUsed.has(id)) {
+      await deleteDoc(doc(db, SHARED_SITES_COLLECTION, id)).catch(() => undefined);
+    }
+  }
+}
+
+/**
+ * Sigue en vivo las tiendas asignadas. `onSites` recibe las que se pudieron leer
+ * (ya descifradas) y `ready` en `true` cuando cada id respondió al menos una vez.
+ */
+export function subscribeSharedSites(
+  siteIds: string[],
+  onSites: (sites: WooSite[], ready: boolean) => void,
+): () => void {
+  if (siteIds.length === 0) {
+    onSites([], true);
+    return () => undefined;
+  }
+  let cancelled = false;
+  const found = new Map<string, WooSite | null>();
+  const emit = () => {
+    if (cancelled) return;
+    const sites = siteIds.map((id) => found.get(id)).filter((s): s is WooSite => Boolean(s));
+    onSites(sites, siteIds.every((id) => found.has(id)));
+  };
+  const unsubscribers = siteIds.map((id) =>
+    onSnapshot(
+      doc(db, SHARED_SITES_COLLECTION, id),
+      (snap) => {
+        if (!snap.exists()) {
+          found.set(id, null);
+          emit();
+          return;
+        }
+        const data = snap.data() as Record<string, string>;
+        Promise.all([decryptSecret(data.consumerKey, id), decryptSecret(data.consumerSecret, id)])
+          .then(([consumerKey, consumerSecret]) => {
+            found.set(id, {
+              id,
+              name: data.name || data.url,
+              url: data.url,
+              consumerKey,
+              consumerSecret,
+              lastUsed: 0,
+            });
+            emit();
+          })
+          .catch(() => { found.set(id, null); emit(); });
+      },
+      () => { found.set(id, null); emit(); },
+    ),
+  );
+  return () => {
+    cancelled = true;
+    unsubscribers.forEach((u) => u());
+  };
+}
 
 /** Mensaje en castellano para los errores de Firebase del panel de usuarios. */
 export function describeAdminError(err: unknown): string {

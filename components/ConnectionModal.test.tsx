@@ -124,3 +124,30 @@ describe('ConnectionModal — mensaje de autenticación (FIX-0016 AC-005)', () =
     expect(props.onConnect).not.toHaveBeenCalled();
   });
 });
+
+describe('ConnectionModal — tiendas asignadas (FEAT-0005)', () => {
+  const shared: WooSite = { id: 's1', name: 'Dual', url: 'https://dual.com', consumerKey: 'k', consumerSecret: 's', lastUsed: 0 };
+
+  it('feat-0005-ac003: una tienda asignada se marca y no se puede borrar; sin permiso no hay "agregar"', () => {
+    render(
+      <ConnectionModal
+        isOpen onClose={vi.fn()} onConnect={vi.fn()} wooSites={[shared]} activeSiteId={null}
+        onSelectSite={vi.fn()} onDeleteSite={vi.fn()} sharedSiteIds={new Set(['s1'])} canAddSites={false}
+      />,
+    );
+    expect(screen.getByText('Asignada por el administrador')).toBeTruthy();
+    expect(screen.queryByText(/AGREGAR OTRA TIENDA/)).toBeNull();
+    expect(document.querySelectorAll('button').length).toBe(1); // sólo cerrar: sin papelera
+  });
+
+  it('feat-0005-br002: sin tiendas y sin permiso avisa en lugar de mostrar el formulario', () => {
+    render(
+      <ConnectionModal
+        isOpen onClose={vi.fn()} onConnect={vi.fn()} wooSites={[]} activeSiteId={null}
+        onSelectSite={vi.fn()} onDeleteSite={vi.fn()} canAddSites={false}
+      />,
+    );
+    expect(screen.getByText(/no tiene tiendas asignadas/)).toBeTruthy();
+    expect(screen.queryByPlaceholderText('https://mitienda.com')).toBeNull();
+  });
+});

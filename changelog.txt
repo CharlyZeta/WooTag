@@ -1,5 +1,17 @@
 # Changelog - WooTag AI Generator
 
+## [2.8.0] - 2026-12-18
+### Added
+- **Contrato SDD-GL FEAT-0005 (asignar tiendas a cada cuenta)**:
+  - En **Administrar usuarios**, al crear una cuenta o desde el botón 🏪 de su fila, se tildan las tiendas guardadas del administrador que puede usar y si puede conectar otras propias ("Puede usar otras tiendas", apagado por defecto en las cuentas nuevas).
+  - Cada tienda compartida se guarda una sola vez en `sharedSites/{id}`; las reglas sólo dejan leerla a las cuentas activas que la tienen asignada. Sus claves nunca se copian al perfil de la cuenta.
+  - La cuenta ve sus tiendas como "Asignada por el administrador", se conecta sola si no tiene otra y no puede editarlas ni borrarlas. Si se la quitan, se desconecta en vivo.
+  - Al abrir el panel se refrescan las tiendas compartidas con las claves actuales del administrador; una tienda que ya no usa nadie se borra.
+- Tests: `utils/sharedSitePolicy.test.ts` (9) y nuevos en `accessControl` (5), `UsersAdmin` (3), `ConnectionModal` (2) y `AuthContext` (1). Reglas verificadas en el emulador (54/54) y flujo completo con dos cuentas contra emuladores de Auth y Firestore. Suite completa en **431 tests / 45 archivos**.
+### Notes
+- Hay que volver a publicar `firestore.rules` después del deploy (agrega `sharedSites`). Hasta entonces, asignar tiendas falla con "revisá que estén publicadas las reglas nuevas".
+- Las cuentas creadas con 2.7.0 conservan el permiso de usar sus propias tiendas; se puede apagar desde su fila.
+
 ## [2.7.0] - 2026-12-18
 ### Added
 - **Contrato SDD-GL FEAT-0004 (usuarios creados sólo por el administrador)**:
