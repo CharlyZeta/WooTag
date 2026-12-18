@@ -25,14 +25,12 @@ body {
     height: auto !important;
     margin: 0 !important;
     padding: 0 !important;
-    background-color: white !important;
     background: white !important;
     overflow: visible !important;
   }
 
   #root {
     overflow: visible !important;
-    background-color: white !important;
     background: white !important;
   }
 

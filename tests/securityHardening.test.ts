@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * FIX-0037: endurecimiento de seguridad.
@@ -10,23 +11,7 @@ import { join, dirname } from 'node:path';
  * - Deploy por FTPS y sin datos del servidor en el repo público.
  */
 
-const findRepoRoot = (start: string): string => {
-  let current = start;
-  for (let i = 0; i < 10; i++) {
-    try {
-      readFileSync(join(current, 'package.json'));
-      readFileSync(join(current, 'App.tsx'));
-      return current;
-    } catch {
-      const parent = dirname(current);
-      if (parent === current) break;
-      current = parent;
-    }
-  }
-  throw new Error('No se encontró la raíz del repositorio');
-};
-
-const ROOT = findRepoRoot(process.cwd());
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file: string) => readFileSync(join(ROOT, file), 'utf-8');
 
 describe('FIX-0037 — endurecimiento de seguridad', () => {
