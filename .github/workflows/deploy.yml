@@ -60,9 +60,11 @@ jobs:
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           local-dir: ./dist/
-          # Ruta destino en el servidor. Configurar en:
-          # GitHub → Settings → Secrets → Actions → FTP_REMOTE_DIR
-          # Valor correcto: /home/dualequi/wootag.dualequipamientos.com.ar/
+          # FIX-0037: FTP con TLS explícito; con FTP plano el usuario y la contraseña
+          # viajaban sin cifrar en cada deploy.
+          protocol: ftps
+          # Ruta destino en el servidor: secret FTP_REMOTE_DIR
+          # (GitHub → Settings → Secrets → Actions). No se documenta acá porque el repo es público.
           server-dir: ${{ secrets.FTP_REMOTE_DIR }}
           exclude: |
             **/.git*

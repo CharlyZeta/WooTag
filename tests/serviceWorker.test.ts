@@ -53,7 +53,8 @@ describe('FIX-0028 — service worker actualizable y sin promesas de offline', (
   });
 
   it('FIX-0028-AC-001: el registro fuerza la revalidación del SW en cada carga', () => {
-    const html = read('index.html');
+    // FIX-0037: el registro se mudó de un <script> inline en index.html a index.tsx.
+    const html = read('index.tsx');
     expect(html).toContain("updateViaCache: 'none'");
     expect(html).toMatch(/registration\.update\(\)/);
     expect(html).toContain("'/sw.js'");

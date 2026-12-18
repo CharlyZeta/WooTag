@@ -8,8 +8,8 @@ Desarrollado con la asistencia de **Antigravity** (Google DeepMind).
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=flat-square&logo=typescript)
 ![Vite](https://img.shields.io/badge/Vite-6.0-646CFF?style=flat-square&logo=vite)
 ![Firebase](https://img.shields.io/badge/Firebase-12-FFCA28?style=flat-square&logo=firebase)
-![Version](https://img.shields.io/badge/versión-2.6.2-indigo?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-373%20passing-brightgreen?style=flat-square)
+![Version](https://img.shields.io/badge/versión-2.6.3-indigo?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-377%20passing-brightgreen?style=flat-square)
 
 ---
 
@@ -208,7 +208,7 @@ VITE_FIREBASE_MEASUREMENTID="G-..."
 La aplicación cuenta con una robusta suite de pruebas unitarias y de integración que garantizan la estabilidad del sistema ante cada cambio.
 
 ```bash
-npm test               # Ejecuta los 373 tests una vez
+npm test               # Ejecuta los 377 tests una vez
 npm run test:watch     # Modo watch para desarrollo
 npm run test:coverage  # Genera reporte de cobertura en /coverage
 npm run typecheck      # Chequeo de tipos (tsc --noEmit, strict)
@@ -222,7 +222,7 @@ npm run verify:version # El deploy exige vX.Y.Z en el título y en el bundle
 - **Componentes**: [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) para pruebas de comportamiento de usuario.
 - **Guards de regresión**: `tests/` incluye verificaciones estáticas del propio repositorio (que no vuelvan el flujo de QR retirado, la telemetría de IP, los logs con datos de producto ni reglas de Firestore inseguras).
 
-### Cobertura de la Suite (373 tests passing, 41 archivos)
+### Cobertura de la Suite (377 tests passing, 42 archivos)
 
 | Grupo | Tests | Qué cubre |
 |-------|-------|-----------|
@@ -230,7 +230,7 @@ npm run verify:version # El deploy exige vX.Y.Z en el título y en el bundle
 | Sincronización y nube | 54 | `cloudProfiles` (9), `priceSnapshotService` (13), auditoría con TTL (24), `AuthContext` (8): perfiles, snapshots, frescura y login. |
 | IA | 36 | `geminiService` (27): resultado tipado, prueba de clave, clasificación de errores y modelo vigente. `AiKeyModal` (5) y `LayoutTab` (4): configurar, probar, guardar y eliminar la key. |
 | UI e impresión | 26 | `Tag` (8): formateo es-AR, oferta, precio especial y QR. `MobileScannerView` (5) incluye el visor de cámara siempre montado. `WooCommerceIcon` (2): logo con etiqueta accesible. `TagSheet` (3), `PriceAuditModal` (3), `ConnectionModal` (2) e `ImportTab` sin vinculación de dispositivos (3). |
-| Guards de regresión | 66 | `firestoreRules` (17), `docsSync` (6), `noDevicePairing` (7), `noIpLogger` (5), `noDebugLogs` (4), `typesConfig` (3), `lintConfig` (4), `lazyChunks` (3), `serviceWorker` (4), `devServerConfig` (2), `mobileModeLayout` (3), `versionGate` (4), `sidebarHeader` (3). |
+| Guards de regresión | 70 | `firestoreRules` (17), `docsSync` (6), `noDevicePairing` (7), `noIpLogger` (5), `noDebugLogs` (4), `typesConfig` (3), `lintConfig` (4), `lazyChunks` (3), `serviceWorker` (4), `devServerConfig` (2), `mobileModeLayout` (3), `versionGate` (4), `sidebarHeader` (3), `securityHardening` (4). |
 | Imágenes para redes | 38 | `dailyPlans` (18): transferencia, redondeo y planes por día idénticos al plugin `calculadora-costoxd`. `template` (17): plantilla de la pieza, centrado en cuadrado y 4:5, stock/reserva, escape de HTML, modo Desde, marca y características (incluye fichas en una sola línea). `pieceRender` (3): recorte de márgenes y nombre de archivo. |
 | Utilidades | 62 | `aiKeyStorage` (5), `security` (10), `crypto` (5), `cloudWriteBatcher` (15), `pageGeometry` (5), `productDuplicates` (5), `sessionTtl` (5), `sheetOptimizer` (6), `soundHapticService` (6). |
 
@@ -255,7 +255,9 @@ La app es **instalable** (PWA) pero **no funciona offline**: el service worker n
 ```
 App.tsx                        ← Estado global: sesión, config, perfiles, historial, auditoría, paginación
 types.ts                       ← Interfaces globales + DEFAULT_CONFIG + APP_VERSION
-index.tsx                      ← Bootstrap de React
+index.tsx                      ← Bootstrap de React + registro del service worker
+index.css                      ← Estilos globales + Tailwind (compilado en el build, FIX-0037)
+tailwind.config.js / postcss.config.js ← Configuración de Tailwind y PostCSS
 vite.config.ts                 ← Build, alias, chunks y configuración de Vitest
 eslint.config.js               ← Lint (ESLint 9: hooks, imports/vars muertos); bloquea el deploy
 firestore.rules / firebase.json ← Reglas de seguridad de Firestore y su configuración de despliegue
@@ -322,6 +324,9 @@ firestore.rules / firebase.json ← Reglas de seguridad de Firestore y su config
 | Privacidad / telemetría | No se registra la IP del usuario ni se contacta telemetría de terceros. La app sólo habla con tu WooCommerce, con Firebase (si usás cuenta) y con Gemini (si configurás tu API key). |
 | Firebase Auth | Manejo de sesión delegado al SDK de Firebase. No se almacenan contraseñas. |
 | Importación XLS | Solo `.xlsx`/`.xls`, sin macros VBA, sanitización de celdas y URLs de imagen. |
+| Cabeceras HTTP | `public/.htaccess` envía CSP (`script-src 'self'`: ningún script de terceros ni inline), `frame-ancestors 'none'`/`X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (sólo cámara) y HSTS (FIX-0037). |
+| Clave de WooCommerce | WooTag sólo **lee** la tienda (todas las peticiones son GET): generá la clave REST con permiso **Lectura**. |
+| Deploy | GitHub Actions publica por **FTPS** (TLS); usuario, contraseña y ruta del servidor viven sólo en los secrets del repo. |
 
 ### 🔐 Reglas de Firestore
 
@@ -367,7 +372,8 @@ El estado operativo del código (mapa de módulos, invariantes y contratos abier
 - [ ] Soporte multi-hoja para importar distintos grupos de productos.
 - [ ] Firebase separado de `vendor-react` para bajar el chunk de 933 KB.
 - [ ] Cobertura de UI (`App`/`Controls`) y de `cloudProfiles`.
-- [ ] Tailwind compilado en el build (hoy CDN) y fuentes self-hosteadas (FIX-0024).
+- [x] Tailwind compilado en el build (FIX-0037).
+- [ ] Fuentes self-hosteadas (hoy Inter desde Google Fonts, FIX-0024).
 - [ ] Accesibilidad: `aria-label` en los botones de icono de los modales.
 - [ ] Modo oscuro en la interfaz de configuración.
 - [ ] PWA con caché real (hoy sólo instalable, sin offline) o retiro del service worker.
