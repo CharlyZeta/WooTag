@@ -1,6 +1,14 @@
 import { GoogleGenAI } from "@google/genai";
 import { getAiKey } from '../utils/aiKeyStorage';
 
+/**
+ * Modelo de Gemini usado por la app (FIX-0035). `gemini-2.0-flash` fue dado de baja
+ * por Google el 2026-06-01 y no redirige: toda llamada fallaba. `gemini-3.5-flash-lite`
+ * no tiene fecha de baja anunciada y alcanza para frases cortas de etiqueta.
+ * Ver https://ai.google.dev/gemini-api/docs/deprecations
+ */
+export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
 /** Resultado tipado de una optimización (FIX-0018: deja de ser silenciosa). */
 export interface OptimizeDescriptionResult {
   ok: boolean;
@@ -42,6 +50,17 @@ const describeGeminiError = (error: unknown): string => {
   const rawMessage = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
   const text = rawMessage.toLowerCase();
   const status = getErrorStatus(error);
+
+  // Modelo retirado o inexistente (FIX-0035): no es culpa de la clave
+  if (
+    status === 404 ||
+    text.includes('not_found') ||
+    text.includes('is not found') ||
+    text.includes('not supported for generatecontent') ||
+    text.includes('no longer available')
+  ) {
+    return 'El modelo de Gemini que usa WooTag ya no está disponible. Hace falta actualizar la app (no es un problema de tu API key).';
+  }
 
   // Red / conectividad
   if (
@@ -115,7 +134,7 @@ export const optimizeDescription = async (
     `;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash', // Bug 2 fix: use stable model name
+      model: GEMINI_MODEL,
       contents: prompt,
     });
 
@@ -149,7 +168,7 @@ export const testGeminiApiKey = async (apiKey: string): Promise<ApiKeyTestResult
   try {
     const ai = new GoogleGenAI({ apiKey: clean });
     const response = await ai.models.generateContent({
-      model: 'gemini-2.0-flash',
+      model: GEMINI_MODEL,
       contents: 'Respondé únicamente con la palabra OK, sin comillas ni explicaciones.',
     });
 
