@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { X, Users, Mail, Lock, Eye, EyeOff, UserPlus, AlertCircle, CheckCircle2, RefreshCw, ShieldCheck, KeyRound, Trash2, Power } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { X, Users, Mail, Lock, Eye, EyeOff, UserPlus, AlertCircle, CheckCircle2, RefreshCw, ShieldCheck, KeyRound, Trash2, Power, Store } from 'lucide-react';
+import type { WooSite } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import {
   AccessEntry,
   AccessRole,
   MIN_PASSWORD_LENGTH,
+  assignSites,
   createUserAccount,
+  publishSharedSite,
   describeAdminError,
   normalizeEmail,
   removeAccessEntry,
@@ -26,9 +29,42 @@ const formatDate = (date?: Date | null): string =>
 
 interface Props {
   onClose: () => void;
+  /** FEAT-0005: tiendas guardadas del administrador, las que puede asignar. */
+  adminSites?: WooSite[];
 }
 
-const UsersAdminModal: React.FC<Props> = ({ onClose }) => {
+/** Casillas de tiendas para asignar (alta y edición). */
+const SitePicker: React.FC<{
+  sites: WooSite[];
+  selected: string[];
+  orphanIds?: string[];
+  disabled?: boolean;
+  onToggle: (id: string) => void;
+  label: string;
+}> = ({ sites, selected, orphanIds = [], disabled, onToggle, label }) => (
+  <fieldset className="space-y-1.5" disabled={disabled}>
+    <legend className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{label}</legend>
+    {sites.length === 0 && orphanIds.length === 0 && (
+      <p className="text-[11px] text-slate-400">No tenés tiendas guardadas. Conectá una en "Mis Tiendas" para poder asignarla.</p>
+    )}
+    <div className="flex flex-wrap gap-1.5">
+      {sites.map(site => (
+        <label key={site.id} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border-2 text-xs font-bold cursor-pointer ${selected.includes(site.id) ? 'border-indigo-500 bg-indigo-50 text-indigo-800' : 'border-slate-200 bg-white text-slate-600'}`}>
+          <input type="checkbox" className="accent-indigo-600" checked={selected.includes(site.id)} onChange={() => onToggle(site.id)} />
+          {site.name}
+        </label>
+      ))}
+      {orphanIds.map(id => (
+        <label key={id} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border-2 border-amber-200 bg-amber-50 text-xs font-bold text-amber-800 cursor-pointer" title="Ya no está entre tus tiendas: destildala para quitarla">
+          <input type="checkbox" checked onChange={() => onToggle(id)} />
+          Tienda que ya no tenés
+        </label>
+      ))}
+    </div>
+  </fieldset>
+);
+
+const UsersAdminModal: React.FC<Props> = ({ onClose, adminSites = [] }) => {
   const { authUser } = useAuth();
   const myEmail = normalizeEmail(authUser?.email ?? '');
 
@@ -39,7 +75,10 @@ const UsersAdminModal: React.FC<Props> = ({ onClose }) => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<AccessRole>('user');
+  const [newSites, setNewSites] = useState<string[]>([]);
+  const [newCanAddOwn, setNewCanAddOwn] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [editingSites, setEditingSites] = useState<string | null>(null);
 
   const [error, setError] = useState('');
   const [msg, setMsg] = useState('');
@@ -50,6 +89,18 @@ const UsersAdminModal: React.FC<Props> = ({ onClose }) => {
     list => { setEntries(list); setListError(''); },
     err => setListError(describeAdminError(err)),
   ), []);
+
+  // FEAT-0005: al abrir el panel se refrescan las tiendas compartidas con las
+  // claves actuales del administrador (por si las cambió en "Mis Tiendas").
+  const refreshedRef = useRef(false);
+  useEffect(() => {
+    if (!entries || refreshedRef.current) return;
+    refreshedRef.current = true;
+    const inUse = new Set(entries.flatMap(entry => entry.sites));
+    adminSites
+      .filter(site => inUse.has(site.id))
+      .forEach(site => { publishSharedSite(site, myEmail).catch(() => undefined); });
+  }, [entries, adminSites, myEmail]);
 
   const report = (ok: string) => { setError(''); setMsg(ok); };
   const fail = (err: unknown) => { setMsg(''); setError(describeAdminError(err)); };
@@ -69,13 +120,20 @@ const UsersAdminModal: React.FC<Props> = ({ onClose }) => {
     }
     setCreating(true);
     try {
-      const { created } = await createUserAccount(key, password, role, myEmail);
+      const sitesToShare = role === 'user' ? newSites : [];
+      for (const id of sitesToShare) {
+        const site = adminSites.find(s => s.id === id);
+        if (site) await publishSharedSite(site, myEmail);
+      }
+      const { created } = await createUserAccount(key, password, { role, sites: sitesToShare, canAddOwnSites: role === 'admin' || newCanAddOwn }, myEmail);
       report(created
         ? `Cuenta creada: ${key}. Pasale el correo y la contraseña.`
         : `${key} ya tenía cuenta: quedó habilitado con su contraseña de siempre.`);
       setEmail('');
       setPassword('');
       setRole('user');
+      setNewSites([]);
+      setNewCanAddOwn(false);
     } catch (err) {
       fail(err);
     } finally {
@@ -94,6 +152,18 @@ const UsersAdminModal: React.FC<Props> = ({ onClose }) => {
       setBusyEmail(null);
       setConfirmRemove(null);
     }
+  };
+
+  const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
+  const siteName = (id: string) => adminSites.find(s => s.id === id)?.name;
+
+  const handleToggleSite = (entry: AccessEntry, id: string) => {
+    const siteIds = toggle(entry.sites, id);
+    run(
+      entry.email,
+      () => assignSites({ email: entry.email, siteIds, adminSites, entries: entries ?? [], adminEmail: myEmail }),
+      `Tiendas de ${entry.email} actualizadas.`,
+    );
   };
 
   const total = entries?.length ?? 0;
@@ -160,6 +230,20 @@ const UsersAdminModal: React.FC<Props> = ({ onClose }) => {
                 </button>
               </div>
             </div>
+            {role === 'user' && (
+              <div className="space-y-2">
+                <SitePicker
+                  label="Tiendas que puede usar"
+                  sites={adminSites}
+                  selected={newSites}
+                  onToggle={id => setNewSites(prev => toggle(prev, id))}
+                />
+                <label className="flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer">
+                  <input type="checkbox" className="accent-indigo-600" checked={newCanAddOwn} onChange={e => setNewCanAddOwn(e.target.checked)} />
+                  Puede usar otras tiendas (conectar las suyas)
+                </label>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
                 Rol
@@ -224,6 +308,38 @@ const UsersAdminModal: React.FC<Props> = ({ onClose }) => {
                       <p className="text-[10px] text-slate-400 mt-0.5">
                         Alta: {formatDate(entry.createdAt)} · Último ingreso: {formatDate(entry.lastSeenAt)}
                       </p>
+                      {entry.role === 'user' && (
+                        <p className="text-[10px] text-slate-500 mt-0.5" data-testid={`sites-${entry.email}`}>
+                          Tiendas: {entry.sites.length === 0 ? 'ninguna' : entry.sites.map(id => siteName(id) ?? 'tienda que ya no tenés').join(', ')}
+                          {entry.canAddOwnSites ? ' · puede usar otras' : ''}
+                        </p>
+                      )}
+                      {editingSites === entry.email && entry.role === 'user' && (
+                        <div className="mt-2 space-y-2 bg-slate-50 border border-slate-100 rounded-xl p-3">
+                          <SitePicker
+                            label="Tiendas asignadas"
+                            sites={adminSites}
+                            selected={entry.sites}
+                            orphanIds={entry.sites.filter(id => !siteName(id))}
+                            disabled={busy}
+                            onToggle={id => handleToggleSite(entry, id)}
+                          />
+                          <label className="flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="accent-indigo-600"
+                              checked={entry.canAddOwnSites}
+                              disabled={busy}
+                              onChange={() => run(
+                                entry.email,
+                                () => updateAccessEntry(entry.email, { canAddOwnSites: !entry.canAddOwnSites }),
+                                entry.canAddOwnSites ? `${entry.email} sólo usa las tiendas asignadas.` : `${entry.email} ya puede usar otras tiendas.`,
+                              )}
+                            />
+                            Puede usar otras tiendas (conectar las suyas)
+                          </label>
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       {busy && <RefreshCw className="w-4 h-4 animate-spin text-indigo-500" />}
@@ -239,6 +355,18 @@ const UsersAdminModal: React.FC<Props> = ({ onClose }) => {
                       </button>
                       {!isMe && (
                         <>
+                          {entry.role === 'user' && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingSites(prev => (prev === entry.email ? null : entry.email))}
+                              title="Tiendas"
+                              aria-label={`Tiendas de ${entry.email}`}
+                              aria-expanded={editingSites === entry.email}
+                              className={`p-2 rounded-lg hover:bg-slate-100 ${editingSites === entry.email ? 'text-indigo-600 bg-indigo-50' : 'text-slate-500'}`}
+                            >
+                              <Store className="w-4 h-4" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             disabled={busy}

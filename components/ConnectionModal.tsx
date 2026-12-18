@@ -13,10 +13,17 @@ interface ConnectionModalProps {
     activeSiteId: string | null;
     onSelectSite: (site: WooSite) => void;
     onDeleteSite: (siteId: string) => void;
+    /** FEAT-0005: tiendas asignadas por el administrador (no se pueden borrar). */
+    sharedSiteIds?: ReadonlySet<string>;
+    /** FEAT-0005: si la cuenta puede conectar tiendas propias. */
+    canAddSites?: boolean;
 }
 
+const NO_SHARED: ReadonlySet<string> = new Set();
+
 export const ConnectionModal: React.FC<ConnectionModalProps> = ({ 
-    isOpen, onClose, onConnect, wooSites, activeSiteId, onSelectSite, onDeleteSite 
+    isOpen, onClose, onConnect, wooSites, activeSiteId, onSelectSite, onDeleteSite,
+    sharedSiteIds = NO_SHARED, canAddSites = true
 }) => {
     const [view, setView] = useState<'list' | 'form'>('list');
     const [url, setUrl] = useState('');
@@ -29,13 +36,13 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
     // Switch view automatically based on data
     useEffect(() => {
         if (isOpen) {
-            if (wooSites.length === 0) {
+            if (wooSites.length === 0 && canAddSites) {
                 setView('form');
             } else {
                 setView('list');
             }
         }
-    }, [isOpen, wooSites.length]);
+    }, [isOpen, wooSites.length, canAddSites]);
 
     useEffect(() => {
         if (!isOpen) {
@@ -93,7 +100,7 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
                 </div>
 
                 <div className="p-6">
-                    {view === 'list' ? (
+                    {view === 'list' || !canAddSites ? (
                         <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-300">
                             <div className="grid gap-3">
                                 {wooSites.map(site => (
@@ -119,12 +126,18 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
                                                 <p className="text-[10px] font-bold text-slate-400 truncate uppercase tracking-tighter">
                                                     {site.url.replace(/^https?:\/\//, '')}
                                                 </p>
+                                                {sharedSiteIds.has(site.id) && (
+                                                    <span className="inline-block mt-1 bg-slate-900 text-white px-1.5 py-0.5 rounded-full font-black text-[9px] uppercase tracking-wider">
+                                                        Asignada por el administrador
+                                                    </span>
+                                                )}
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-2 pl-3">
                                             {activeSiteId === site.id && (
                                                 <CheckCircle2 className="w-5 h-5 text-indigo-600" />
                                             )}
+                                            {!sharedSiteIds.has(site.id) && (
                                             <button 
                                                 onClick={(e) => {
                                                     e.stopPropagation();
@@ -134,11 +147,19 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
                                             >
                                                 <Trash2 className="w-4 h-4" />
                                             </button>
+                                            )}
                                         </div>
                                     </div>
                                 ))}
                             </div>
 
+                            {wooSites.length === 0 && !canAddSites && (
+                                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-[11px] text-amber-800 font-bold">
+                                    Tu cuenta todavía no tiene tiendas asignadas. Pedile al administrador que te asigne una.
+                                </div>
+                            )}
+
+                            {canAddSites && (
                             <button 
                                 onClick={() => setView('form')}
                                 className="w-full flex items-center justify-center gap-2 py-4 border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 font-black text-sm hover:border-indigo-400 hover:text-indigo-600 hover:bg-indigo-50/50 transition-all active:scale-[0.98]"
@@ -146,6 +167,7 @@ export const ConnectionModal: React.FC<ConnectionModalProps> = ({
                                 <Plus className="w-5 h-5" />
                                 AGREGAR OTRA TIENDA
                             </button>
+                            )}
                         </div>
                     ) : (
                         <form onSubmit={handleSubmit} className="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300" autoComplete="off">

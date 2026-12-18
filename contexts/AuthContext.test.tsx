@@ -44,8 +44,8 @@ vi.mock('../services/firebase', () => ({
 }));
 
 // FEAT-0004: el estado de acceso se controla a mano desde cada test.
-let accessCallback: ((status: string) => void) | null = null;
-const mockWatchAccess = vi.fn((_email: string, cb: (status: string) => void) => {
+let accessCallback: ((status: string, entry?: unknown) => void) | null = null;
+const mockWatchAccess = vi.fn((_email: string, cb: (status: string, entry?: unknown) => void) => {
   accessCallback = cb;
   return () => { accessCallback = null; };
 });
@@ -55,7 +55,7 @@ const mockClaimFirstAdmin = vi.fn(() => Promise.resolve());
 vi.mock('../services/accessControl', () => ({
   ACCESS_CHECK_TIMEOUT_MS: 8000,
   canUseCloud: (status: string) => status === 'admin' || status === 'allowed' || status === 'unknown',
-  watchAccess: (email: string, cb: (status: string) => void) => mockWatchAccess(email, cb),
+  watchAccess: (email: string, cb: (status: string, entry?: unknown) => void) => mockWatchAccess(email, cb),
   touchLastSeen: (email: string) => (mockTouchLastSeen as any)(email),
   claimFirstAdmin: (email: string) => (mockClaimFirstAdmin as any)(email),
 }));
@@ -66,7 +66,7 @@ import { AuthProvider, useAuth } from './AuthContext';
 
 /** Componente auxiliar que expone el contexto para testear */
 const TestConsumer: React.FC = () => {
-  const { currentUser, authUser, access, isAdmin, loading } = useAuth();
+  const { currentUser, authUser, access, accessEntry, isAdmin, loading } = useAuth();
   return (
     <div>
       <span data-testid="loading">{String(loading)}</span>
@@ -74,6 +74,7 @@ const TestConsumer: React.FC = () => {
       <span data-testid="auth-user">{authUser?.email ?? 'null'}</span>
       <span data-testid="access">{access}</span>
       <span data-testid="admin">{String(isAdmin)}</span>
+      <span data-testid="sites">{accessEntry?.sites.join(',') ?? 'none'}</span>
     </div>
   );
 };
@@ -162,6 +163,13 @@ describe('AuthProvider — FEAT-0004 acceso por lista', () => {
     expect(screen.getByTestId('user').textContent).toBe('Ana@Test.com');
     expect(screen.getByTestId('admin').textContent).toBe('true');
     expect(mockTouchLastSeen).toHaveBeenCalledWith('Ana@Test.com');
+  });
+
+  it('feat-0005-ac003: expone la entrada de acceso (tiendas asignadas) y la actualiza en vivo', async () => {
+    await login('allowed');
+    expect(screen.getByTestId('sites').textContent).toBe('none');
+    act(() => { accessCallback?.('allowed', { email: 'ana@test.com', role: 'user', active: true, sites: ['s1', 's2'], canAddOwnSites: false }); });
+    await waitFor(() => expect(screen.getByTestId('sites').textContent).toBe('s1,s2'));
   });
 
   it('feat-0004-ac005: deshabilitar la cuenta en vivo corta la nube sin recargar', async () => {
