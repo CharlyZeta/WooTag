@@ -8,8 +8,8 @@ Desarrollado con la asistencia de **Antigravity** (Google DeepMind).
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=flat-square&logo=typescript)
 ![Vite](https://img.shields.io/badge/Vite-6.0-646CFF?style=flat-square&logo=vite)
 ![Firebase](https://img.shields.io/badge/Firebase-12-FFCA28?style=flat-square&logo=firebase)
-![Version](https://img.shields.io/badge/versión-2.5.26-indigo?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-326%20passing-brightgreen?style=flat-square)
+![Version](https://img.shields.io/badge/versión-2.6.1-indigo?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-367%20passing-brightgreen?style=flat-square)
 
 ---
 
@@ -139,6 +139,14 @@ El panel lateral está organizado en **5 pestañas**:
 
 ---
 
+### 🖼️ Imágenes para redes (pestaña principal "Imágenes")
+- Selector **Etiquetas / Imágenes** arriba a la derecha. La pestaña de etiquetas conserva su estado.
+- Se busca el producto de la tienda por SKU o nombre y se arma la pieza en **historia 1080×1920, feed 4:5 1080×1350 y cuadrado 1080×1080**, con vista previa en vivo y descarga en PNG (todo se genera en el navegador; nada se sube).
+- **Precio con transferencia** y **precios por día** con la misma fórmula del plugin *Visor de Planes PxD*: los parámetros se leen de `GET /wp-json/wc/cxd/v1/opciones` (plugin ≥ 3.5.0). Si no responde, se usan los planes guardados en `meta_data` (`_cxd_p30` … `_cxd_p270`).
+- Redondeo de la transferencia a $10/$100/$1.000, hacia abajo o hacia arriba. Disponible para reserva ⇒ etiqueta "Reservar".
+- Marca configurable (logo, colores, textos, composición) guardada en el dispositivo y en la cuenta en la nube.
+- La foto se lee directo de la tienda si manda CORS; si no (nginx sirviendo `wp-content/uploads`), por `GET /wp-json/wc/cxd/v1/imagen/{id}` del plugin 3.5.1. Como último recurso se sube desde la PC.
+
 ### 🖨️ Impresión
 
 - Hoja A4 limpia (sin interfaz) con estilos CSS `@media print`.
@@ -200,7 +208,7 @@ VITE_FIREBASE_MEASUREMENTID="G-..."
 La aplicación cuenta con una robusta suite de pruebas unitarias y de integración que garantizan la estabilidad del sistema ante cada cambio.
 
 ```bash
-npm test               # Ejecuta los 326 tests una vez
+npm test               # Ejecuta los 367 tests una vez
 npm run test:watch     # Modo watch para desarrollo
 npm run test:coverage  # Genera reporte de cobertura en /coverage
 npm run typecheck      # Chequeo de tipos (tsc --noEmit, strict)
@@ -214,15 +222,16 @@ npm run verify:version # El deploy exige vX.Y.Z en el título y en el bundle
 - **Componentes**: [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) para pruebas de comportamiento de usuario.
 - **Guards de regresión**: `tests/` incluye verificaciones estáticas del propio repositorio (que no vuelvan el flujo de QR retirado, la telemetría de IP, los logs con datos de producto ni reglas de Firestore inseguras).
 
-### Cobertura de la Suite (326 tests passing, 38 archivos)
+### Cobertura de la Suite (367 tests passing, 41 archivos)
 
 | Grupo | Tests | Qué cubre |
 |-------|-------|-----------|
-| Importación y API | 83 | `xlsImport` (39): sanitización, límites, rechazo de macros. `wooService` (44): auth por header, 401/403 vs 500, paginación, normalización y `sourceId`. |
+| Importación y API | 90 | `xlsImport` (39): sanitización, límites, rechazo de macros. `wooService` (51): auth por header, 401/403 vs 500, paginación, normalización, `sourceId` y lectura de productos y parámetros del plugin de planes por día. |
 | Sincronización y nube | 54 | `cloudProfiles` (9), `priceSnapshotService` (13), auditoría con TTL (24), `AuthContext` (8): perfiles, snapshots, frescura y login. |
 | IA | 36 | `geminiService` (27): resultado tipado, prueba de clave, clasificación de errores y modelo vigente. `AiKeyModal` (5) y `LayoutTab` (4): configurar, probar, guardar y eliminar la key. |
 | UI e impresión | 26 | `Tag` (8): formateo es-AR, oferta, precio especial y QR. `MobileScannerView` (5) incluye el visor de cámara siempre montado. `WooCommerceIcon` (2): logo con etiqueta accesible. `TagSheet` (3), `PriceAuditModal` (3), `ConnectionModal` (2) e `ImportTab` sin vinculación de dispositivos (3). |
 | Guards de regresión | 66 | `firestoreRules` (17), `docsSync` (6), `noDevicePairing` (7), `noIpLogger` (5), `noDebugLogs` (4), `typesConfig` (3), `lintConfig` (4), `lazyChunks` (3), `serviceWorker` (4), `devServerConfig` (2), `mobileModeLayout` (3), `versionGate` (4), `sidebarHeader` (3). |
+| Imágenes para redes | 34 | `dailyPlans` (18): transferencia, redondeo y planes por día idénticos al plugin `calculadora-costoxd`. `template` (13): plantilla de la pieza, stock/reserva, escape de HTML, modo Desde, marca y características. `pieceRender` (3): recorte de márgenes y nombre de archivo. |
 | Utilidades | 62 | `aiKeyStorage` (5), `security` (10), `crypto` (5), `cloudWriteBatcher` (15), `pageGeometry` (5), `productDuplicates` (5), `sessionTtl` (5), `sheetOptimizer` (6), `soundHapticService` (6). |
 
 ---
@@ -261,6 +270,16 @@ firestore.rules / firebase.json ← Reglas de seguridad de Firestore y su config
 │   ├── Tag.tsx                ← Etiqueta individual con QR y formateo de precios
 │   ├── TagSheet.tsx           ← Hoja A4 paginada
 │   ├── WooCommerceIcon.tsx    ← Logo de WooCommerce para el estado de conexión del panel
+│   ├── social/                ← FEAT-0003: pestaña "Imágenes" (piezas para redes)
+│   │   ├── SocialTab.tsx      ← Búsqueda, edición, vista previa y descarga
+│   │   ├── PiecePreview.tsx   ← Vista previa en iframe aislado + captura PNG
+│   │   ├── BrandSettings.tsx  ← Marca, composición y redondeo de transferencia
+│   │   ├── order.ts           ← Modelo y validación de la pieza
+│   │   ├── brand.ts           ← Marca por defecto + validación
+│   │   ├── template.ts        ← Plantilla HTML/CSS (con CSP propia)
+│   │   ├── features.ts        ← Elección de características (reglas o Gemini)
+│   │   ├── logoDual.ts        ← Logo de Dual por defecto (logo_dual.svg) como data URL
+│   │   └── raw.d.ts           ← Tipos para importar SVG con `?raw`
 │   └── controls/
 │       ├── DataTab.tsx        ← Lista de productos a imprimir
 │       ├── ImportTab.tsx      ← Importación (WooCommerce, XLS, escáner)
@@ -280,7 +299,9 @@ firestore.rules / firebase.json ← Reglas de seguridad de Firestore y su config
 │   ├── aiKeyStorage.ts        ← API key de Gemini por dispositivo (localStorage)
 │   ├── cloudWriteBatcher.ts   ← Debounce de escrituras de config/perfiles + flush
 │   ├── crypto.ts              ← Ofuscación en reposo de credenciales (AES-GCM, clave = uid)
+│   ├── dailyPlans.ts          ← Transferencia y planes por día (réplica del plugin costoxd)
 │   ├── pageGeometry.ts        ← Geometría única de la hoja A4 + página por scroll
+│   ├── pieceRender.ts         ← Foto a data URL, recorte, sombra, avisos y captura PNG
 │   ├── productDuplicates.ts   ← Deduplicación por SKU compartida
 │   ├── security.ts            ← Ofuscación de sesión en localStorage (base64 + salt)
 │   ├── sessionTtl.ts          ← Vencimiento en vivo de la sesión de 24 h

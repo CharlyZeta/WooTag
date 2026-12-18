@@ -260,3 +260,106 @@ export const fetchAllCatalogProducts = async (
 
   return allSummaries;
 };
+
+// ─── FEAT-0003: generador de imágenes para redes ──────────────────────────────
+
+/** Producto con los campos que necesita la pieza para redes (incluye variables). */
+export interface SocialProduct {
+  id: number;
+  sku: string;
+  name: string;
+  type: string;
+  description: string;
+  image?: string;
+  regularPrice: number;
+  salePrice: number | null;
+  /** Precio vigente (`price`): el de oferta si está en oferta. Base de todos los cálculos (BR-001). */
+  activePrice: number;
+  stockStatus: 'instock' | 'onbackorder' | 'outofstock' | string;
+  /** Sólo las claves `_cxd_*` del plugin de planes por día. */
+  cxdMeta: { key: string; value: unknown }[];
+}
+
+const toNumber = (value: unknown): number => {
+  const n = Number.parseFloat(String(value ?? ''));
+  return Number.isFinite(n) ? n : 0;
+};
+
+export const mapSocialProduct = (raw: any): SocialProduct => {
+  const regularPrice = toNumber(raw.regular_price);
+  const saleRaw = toNumber(raw.sale_price);
+  const salePrice = saleRaw > 0 ? saleRaw : null;
+  const active = toNumber(raw.price) || salePrice || regularPrice;
+  return {
+    id: Number(raw.id),
+    sku: raw.sku || String(raw.id),
+    name: String(raw.name || ''),
+    type: String(raw.type || 'simple'),
+    description: cleanHtml(raw.short_description || '').replace(/\s+/g, ' ').trim(),
+    image: raw.images && raw.images.length > 0 ? raw.images[0].src : undefined,
+    regularPrice,
+    salePrice,
+    activePrice: active,
+    stockStatus: String(raw.stock_status || 'instock'),
+    cxdMeta: Array.isArray(raw.meta_data)
+      ? raw.meta_data
+          .filter((m: any) => typeof m?.key === 'string' && m.key.startsWith('_cxd_'))
+          .map((m: any) => ({ key: m.key, value: m.value }))
+      : [],
+  };
+};
+
+/** Busca productos publicados por SKU exacto y, si no hay, por nombre (incluye variables). */
+export const searchSocialProducts = async (query: string, config: WooConfig): Promise<SocialProduct[]> => {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const bySku = await makeWooRequest(`/wp-json/wc/v3/products?sku=${encodeURIComponent(q)}&status=publish`, config);
+  if (bySku.ok) {
+    const data = await bySku.json();
+    if (Array.isArray(data) && data.length > 0) return data.map(mapSocialProduct);
+  }
+  const byName = await makeWooRequest(
+    `/wp-json/wc/v3/products?search=${encodeURIComponent(q)}&status=publish&per_page=20`,
+    config
+  );
+  if (!byName.ok) {
+    if (byName.status === 401 || byName.status === 403) throw new Error(WOO_AUTH_ERROR_MESSAGE);
+    throw new Error(`No se pudo buscar en la tienda (HTTP ${byName.status}).`);
+  }
+  const data = await byName.json();
+  return Array.isArray(data) ? data.map(mapSocialProduct) : [];
+};
+
+/**
+ * Lee los parámetros del plugin "Visor de Planes PxD" (≥ 3.5.0).
+ * Devuelve null si el endpoint no existe o falla (AF-01): la app sigue con la meta guardada.
+ */
+export const fetchCostoxdOptions = async (config: WooConfig): Promise<unknown | null> => {
+  try {
+    const response = await makeWooRequest('/wp-json/wc/cxd/v1/opciones', config);
+    if (!response.ok) return null;
+    const data = await response.json();
+    return data && typeof data === 'object' && 'opciones' in data ? (data as any).opciones : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * FEAT-0003 (AF-03): foto del producto vía el plugin "Visor de Planes PxD" (≥ 3.5.1),
+ * para hostings donde nginx sirve `wp-content/uploads` sin cabecera CORS.
+ * Devuelve un data URL de imagen o null si la ruta no existe o falla.
+ */
+export const fetchProductImageDataUrl = async (productId: number, config: WooConfig): Promise<string | null> => {
+  try {
+    const response = await makeWooRequest(`/wp-json/wc/cxd/v1/imagen/${encodeURIComponent(String(productId))}`, config);
+    if (!response.ok) return null;
+    const data = (await response.json()) as { mime?: unknown; data?: unknown };
+    const mime = typeof data?.mime === 'string' ? data.mime : '';
+    const b64 = typeof data?.data === 'string' ? data.data : '';
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(mime) || !/^[A-Za-z0-9+/=]+$/.test(b64)) return null;
+    return `data:${mime};base64,${b64}`;
+  } catch {
+    return null;
+  }
+};

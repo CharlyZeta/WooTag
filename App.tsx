@@ -5,6 +5,8 @@ import { Controls } from './components/Controls';
 import { ConnectionModal } from './components/ConnectionModal';
 import { PriceAuditModal } from './components/PriceAuditModal';
 // FIX-0025: el modo móvil arrastra html5-qrcode (≈327 KB); se carga sólo en `#/mobile`.
+// FEAT-0003: pestaña "Imágenes" (carga diferida: incluye html-to-image).
+const SocialTab = React.lazy(() => import('./components/social/SocialTab'));
 const MobileScannerView = React.lazy(() =>
   import('./components/MobileScannerView').then(module => ({ default: module.MobileScannerView }))
 );
@@ -18,7 +20,8 @@ import { createCloudWriteBatcher, attachVisibilityFlush } from './utils/cloudWri
 import { getPageFromScrollTop } from './utils/pageGeometry';
 import { msUntilExpiry } from './utils/sessionTtl';
 import { fetchAllCatalogProducts } from './services/wooService';
-import { CheckCircle2, Smartphone } from 'lucide-react';
+import { CheckCircle2, Smartphone, Tags, ImageIcon } from 'lucide-react';
+import { parseBrand, type Brand } from './components/social/brand';
 
 
 // Identificador único por dispositivo/navegador — persiste en localStorage
@@ -38,6 +41,9 @@ const CONFIG_KEY = 'wootag_config_v2';
 const PROFILES_KEY = 'wootag_profiles';
 const PRINT_LOG_KEY = 'wootag_print_log';
 const ACTIVE_SITE_KEY = 'wootag_active_site';
+const SOCIAL_BRAND_KEY = 'wootag_social_brand';
+const MAIN_VIEW_KEY = 'wootag_main_view';
+type MainView = 'tags' | 'social';
 const SESSION_DURATION = 24 * 60 * 60 * 1000;
 
 interface Toast {
@@ -65,7 +71,7 @@ export default function App() {
 
   // FIX-0013 (BR-001, BR-005): un único escritor con debounce de 1 s agrupa
   // `tagConfig` y `designProfiles` en el mismo `setDoc` por ventana.
-  const cloudSyncBatcher = useMemo(() => createCloudWriteBatcher<{ tagConfig?: TagConfig; designProfiles?: DesignProfile[] }>({
+  const cloudSyncBatcher = useMemo(() => createCloudWriteBatcher<{ tagConfig?: TagConfig; designProfiles?: DesignProfile[]; socialBrand?: Brand }>({
     delayMs: 1000,
     onFlush: (patch) => {
       // BR-004: sin usuario o con el perfil cloud sin cargar no se escribe nada.
@@ -116,6 +122,20 @@ export default function App() {
       return saved ? { ...DEFAULT_CONFIG, ...JSON.parse(saved) } : DEFAULT_CONFIG;
     } catch (e) {
       return DEFAULT_CONFIG;
+    }
+  });
+
+  // FEAT-0003: pestaña principal y marca de las piezas para redes
+  const [mainView, setMainView] = useState<MainView>(() =>
+    localStorage.getItem(MAIN_VIEW_KEY) === 'social' ? 'social' : 'tags'
+  );
+  useEffect(() => { localStorage.setItem(MAIN_VIEW_KEY, mainView); }, [mainView]);
+  const [socialBrand, setSocialBrand] = useState<Brand>(() => {
+    try {
+      const saved = localStorage.getItem(SOCIAL_BRAND_KEY);
+      return parseBrand(saved ? JSON.parse(saved) : {});
+    } catch {
+      return parseBrand({});
     }
   });
 
@@ -277,6 +297,7 @@ export default function App() {
       setIsCloudProfileLoaded(false);
       loadCloudProfile(currentUser.uid).then(cloudData => {
         if (cloudData.tagConfig) setConfig(cloudData.tagConfig);
+        if (cloudData.socialBrand) setSocialBrand(parseBrand(cloudData.socialBrand));
         if (cloudData.designProfiles.length > 0) setProfiles(cloudData.designProfiles);
         
         const currentSites = cloudData.wooSites || [];
@@ -624,6 +645,13 @@ export default function App() {
   }, [config, currentUser, isCloudProfileLoaded, cloudSyncBatcher]);
 
   useEffect(() => {
+    localStorage.setItem(SOCIAL_BRAND_KEY, JSON.stringify(socialBrand));
+    if (currentUser && isCloudProfileLoaded) {
+      cloudSyncBatcher.schedule({ socialBrand });
+    }
+  }, [socialBrand, currentUser, isCloudProfileLoaded, cloudSyncBatcher]);
+
+  useEffect(() => {
     localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
     if (currentUser && isCloudProfileLoaded) {
       cloudSyncBatcher.schedule({ designProfiles: profiles });
@@ -929,6 +957,41 @@ export default function App() {
         </div>
       ) : (
         <>
+          {/* FEAT-0003: selector de pestaña principal (Etiquetas / Imágenes). */}
+          <div
+            role="tablist"
+            aria-label="Pestaña principal"
+            className="no-print print:hidden fixed top-3 right-4 z-[60] flex rounded-full bg-white/90 backdrop-blur shadow-lg border border-slate-200 p-1"
+          >
+            {([['tags', 'Etiquetas', Tags], ['social', 'Imágenes', ImageIcon]] as const).map(([id, text, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={mainView === id}
+                onClick={() => setMainView(id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${mainView === id ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+              >
+                <Icon className="w-4 h-4" />{text}
+              </button>
+            ))}
+          </div>
+
+          {mainView === 'social' && (
+            <div className="no-print print:hidden fixed inset-0 z-[55] flex bg-gray-100">
+            <React.Suspense
+              fallback={<div className="flex-1 flex items-center justify-center text-slate-500 font-bold">Cargando imágenes…</div>}
+            >
+              <SocialTab
+                wooConfig={session?.config || null}
+                brand={socialBrand}
+                setBrand={setSocialBrand}
+                onOpenConnection={() => setIsConnectionModalOpen(true)}
+              />
+            </React.Suspense>
+            </div>
+          )}
+
           {/* Area de Previsualización: único contenedor de scroll */}
           <div
             ref={scrollContainerRef}
@@ -943,7 +1006,7 @@ export default function App() {
           </div>
 
           {/* Floating Page Indicator */}
-          {totalPages > 1 && (
+          {mainView === 'tags' && totalPages > 1 && (
             <div className="no-print absolute bottom-5 right-5 z-40 pointer-events-none print:hidden">
               <div className="flex items-center gap-2 bg-slate-900/85 backdrop-blur-sm text-white px-4 py-2 rounded-full shadow-2xl border border-white/10">
                 <div className="flex gap-1 items-center">
