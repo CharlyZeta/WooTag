@@ -1,5 +1,17 @@
 # Changelog - WooTag AI Generator
 
+## [2.6.3] - 2026-12-18
+### Security
+- **Contrato SDD-GL FIX-0037 (endurecimiento de seguridad)**, a partir de la revisión de seguridad del 18/12:
+  - **Tailwind se compila en el build** (`tailwindcss` 3.4 + PostCSS) y se quita `<script src="https://cdn.tailwindcss.com">`. Ese script de terceros corría con acceso a `localStorage` (sesión de WooCommerce y clave de Gemini) y no tenía control de integridad. Los estilos globales pasan de `index.html` a `index.css`.
+  - El registro del service worker se muda de un `<script>` inline a `index.tsx`: `index.html` ya no tiene scripts inline ni externos.
+  - **Cabeceras de seguridad** en `public/.htaccess`: CSP (`script-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` (sólo cámara) y HSTS.
+  - **Deploy por FTPS** (`protocol: ftps`): el usuario y la contraseña FTP ya no viajan en texto plano. Se quita del workflow el comentario con la ruta del servidor (el repo es público).
+  - Dependencias actualizadas dentro de sus rangos (`@google/genai` 1.52, `firebase` 12.19, `vite` 6.4.6, `vitest` 4.1.12, `typescript-eslint` 8.76): `npm audit` baja de 20 avisos (3 críticos) a 1 (`xlsx`, que SheetJS ya no publica en npm).
+- Tests: `tests/securityHardening.test.ts` (4) y `tests/serviceWorker.test.ts` lee el registro desde `index.tsx`. Suite completa en **366 tests / 42 archivos**.
+### Notes
+- Si el hosting no acepta FTPS, el paso de deploy falla sin publicar nada; en ese caso se vuelve a `protocol: ftp` hasta habilitarlo en el panel.
+
 ## [2.6.0] - 2026-12-18
 ### Added
 - **Contrato SDD-GL FEAT-0003 (generador de imágenes para redes)**: nueva pestaña principal **Imágenes**, migrada de la app de escritorio "Dual Piezas".

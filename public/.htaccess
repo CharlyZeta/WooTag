@@ -38,6 +38,22 @@
   Header set Expires "0"
 </Files>
 
+# ── 2c. Cabeceras de seguridad (FIX-0037) ───────────────────
+# - CSP: el JS sólo puede venir de este dominio (Tailwind ya no se baja de un CDN).
+#   connect-src/img-src admiten https: porque la URL de la tienda la configura cada
+#   usuario. style-src necesita 'unsafe-inline' por la plantilla de la pestaña
+#   Imágenes (iframe srcdoc, que hereda esta política) y los estilos de React.
+# - frame-ancestors/X-Frame-Options: nadie puede embeber WooTag en un iframe ajeno.
+# - Permissions-Policy: sólo la cámara (modo góndola / escáner QR), y sólo acá.
+<IfModule mod_headers.c>
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-src 'self' https://*.firebaseapp.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+  Header always set X-Frame-Options "DENY"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
+  Header always set Strict-Transport-Security "max-age=31536000"
+</IfModule>
+
 # ── 3. Soporte de SPA (React Router / rutas frontend) ────────
 # Si en el futuro se agregan rutas del lado del cliente, el servidor
 # debe redirigir todas las rutas desconocidas a index.html.
