@@ -4,13 +4,40 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // Perfil del usuario (config, perfiles, sitios, productos) y sus subcolecciones
-    // (snapshots de precios): sólo el dueño autenticado. FIX-0017.
+    // (snapshots de precios): sólo el dueño autenticado (FIX-0017) y sólo si su
+    // email está habilitado por el administrador en `access` (FEAT-0004).
     match /users/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if isOwner(userId) && isEnabled();
 
       match /{document=**} {
-        allow read, write: if isOwner(userId);
+        allow read, write: if isOwner(userId) && isEnabled();
       }
+    }
+
+    // FEAT-0004: lista de cuentas habilitadas, una por email (en minúsculas).
+    //   { role: 'admin' | 'user', active: bool, createdAt, createdBy, lastSeenAt? }
+    // Sólo el administrador la gestiona. Cada usuario puede leer su propia entrada
+    // y anotar su último ingreso (`lastSeenAt`), nada más.
+    match /access/{email} {
+      allow read: if isAdmin() || isSelf(email);
+
+      allow create: if (isAdmin() && validEntry())
+                    || claimsFirstAdmin(email);
+
+      allow update: if (isAdmin() && validEntry() && keepsOwnAdmin(email))
+                    || touchesOwnLastSeen(email);
+
+      allow delete: if isAdmin() && !isSelf(email);
+    }
+
+    // FEAT-0004: marca de que el primer administrador ya se asignó. Se crea una
+    // sola vez, junto con su entrada en `access`, y no se puede cambiar ni borrar.
+    match /config/bootstrap {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+                    && !exists(/databases/$(database)/documents/config/bootstrap)
+                    && getAfter(accessPath(myEmail())).data.role == 'admin';
+      allow update, delete: if false;
     }
 
     // Todo lo demás queda denegado por defecto (incluye la colección `rooms`,
@@ -21,6 +48,59 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
+    }
+
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function accessPath(email) {
+      return /databases/$(database)/documents/access/$(email);
+    }
+
+    function isSelf(email) {
+      return request.auth != null
+          && request.auth.token.email != null
+          && myEmail() == email;
+    }
+
+    function isEnabled() {
+      return request.auth.token.email != null
+          && exists(accessPath(myEmail()))
+          && get(accessPath(myEmail())).data.active == true;
+    }
+
+    function isAdmin() {
+      return request.auth != null
+          && isEnabled()
+          && get(accessPath(myEmail())).data.role == 'admin';
+    }
+
+    function validEntry() {
+      return request.resource.data.role in ['admin', 'user']
+          && request.resource.data.active is bool;
+    }
+
+    // El administrador no puede quitarse a sí mismo el rol ni deshabilitarse.
+    function keepsOwnAdmin(email) {
+      return !isSelf(email)
+          || (request.resource.data.role == 'admin' && request.resource.data.active == true);
+    }
+
+    function touchesOwnLastSeen(email) {
+      return isSelf(email)
+          && resource.data.active == true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt']);
+    }
+
+    // Primer administrador: sólo mientras no exista `config/bootstrap`, y sólo si
+    // se crea en el mismo lote (la app lo hace con un batch).
+    function claimsFirstAdmin(email) {
+      return isSelf(email)
+          && request.resource.data.role == 'admin'
+          && request.resource.data.active == true
+          && !exists(/databases/$(database)/documents/config/bootstrap)
+          && existsAfter(/databases/$(database)/documents/config/bootstrap);
     }
   }
 }
