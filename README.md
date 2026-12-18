@@ -145,7 +145,7 @@ El panel lateral está organizado en **5 pestañas**:
 - **Precio con transferencia** y **precios por día** con la misma fórmula del plugin *Visor de Planes PxD*: los parámetros se leen de `GET /wp-json/wc/cxd/v1/opciones` (plugin ≥ 3.5.0). Si no responde, se usan los planes guardados en `meta_data` (`_cxd_p30` … `_cxd_p270`).
 - Redondeo de la transferencia a $10/$100/$1.000, hacia abajo o hacia arriba. Disponible para reserva ⇒ etiqueta "Reservar".
 - Marca configurable (logo, colores, textos, composición) guardada en el dispositivo y en la cuenta en la nube.
-- La foto se lee directo de la tienda si manda CORS; si no (nginx sirviendo `wp-content/uploads`), por `GET /wp-json/wc/cxd/v1/imagen/{id}` del plugin 3.5.0. Como último recurso se sube desde la PC.
+- La foto se lee directo de la tienda si manda CORS; si no (nginx sirviendo `wp-content/uploads`), por `GET /wp-json/wc/cxd/v1/imagen/{id}` del plugin 3.5.1. Como último recurso se sube desde la PC.
 
 ### 🖨️ Impresión
 

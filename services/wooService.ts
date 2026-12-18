@@ -346,7 +346,7 @@ export const fetchCostoxdOptions = async (config: WooConfig): Promise<unknown | 
 };
 
 /**
- * FEAT-0003 (AF-03): foto del producto vía el plugin "Visor de Planes PxD" (≥ 3.5.0),
+ * FEAT-0003 (AF-03): foto del producto vía el plugin "Visor de Planes PxD" (≥ 3.5.1),
  * para hostings donde nginx sirve `wp-content/uploads` sin cabecera CORS.
  * Devuelve un data URL de imagen o null si la ruta no existe o falla.
  */

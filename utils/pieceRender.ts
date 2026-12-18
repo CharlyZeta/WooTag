@@ -26,7 +26,7 @@ export const imageUrlToDataUrl = async (url: string): Promise<string> => {
     response = await fetch(url, { mode: 'cors', credentials: 'omit' });
   } catch {
     throw new ImageLoadError(
-      'No se pudo leer la foto de la tienda (sin CORS y sin el plugin de planes 3.5.0). Podés subir la foto desde tu PC.'
+      'No se pudo leer la foto de la tienda (sin CORS y sin el plugin de planes 3.5.1). Podés subir la foto desde tu PC.'
     );
   }
   if (!response.ok) throw new ImageLoadError(`No se pudo descargar la foto (HTTP ${response.status}).`);
