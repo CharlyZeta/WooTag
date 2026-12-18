@@ -114,7 +114,7 @@ export const SocialTab: React.FC<Props> = ({ wooConfig, brand, setBrand, onOpenC
       setListPrice(p.regularPrice || p.activePrice);
       setTransfer(computeTransfer(p.activePrice));
       setStock(stockFromStatus(p.stockStatus));
-      setSpecs(p.description);
+      setSpecs(p.specs || p.description);
       setFeaturesText('');
 
       const notices: string[] = [];

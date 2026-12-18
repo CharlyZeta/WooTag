@@ -270,6 +270,8 @@ export interface SocialProduct {
   name: string;
   type: string;
   description: string;
+  /** FIX-0036: ficha técnica, una característica por línea (descripción corta + larga, sin repetir). */
+  specs: string;
   image?: string;
   regularPrice: number;
   salePrice: number | null;
@@ -279,6 +281,37 @@ export interface SocialProduct {
   /** Sólo las claves `_cxd_*` del plugin de planes por día. */
   cxdMeta: { key: string; value: unknown }[];
 }
+
+const BLOCK_TAGS = 'p,div,li,tr,h1,h2,h3,h4,h5,h6,ul,ol,table,section,article,blockquote';
+
+/**
+ * FIX-0036: pasa HTML a líneas de texto respetando <br>, párrafos, ítems y filas.
+ * Las celdas de una fila se unen con ": " para que "Peso | 0,36 kg" quede "Peso: 0,36 kg".
+ */
+export const htmlToLines = (html: string): string[] => {
+  if (!html) return [];
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.body.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+  doc.body.querySelectorAll('tr').forEach((tr) => {
+    const cells = Array.from(tr.querySelectorAll('td,th'));
+    cells.slice(0, -1).forEach((cell) => cell.append(': '));
+  });
+  doc.body.querySelectorAll(BLOCK_TAGS).forEach((el) => el.append('\n'));
+  return (doc.body.textContent || '')
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+};
+
+const specsFrom = (raw: any): string => {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const line of [...htmlToLines(raw.short_description || ''), ...htmlToLines(raw.description || '')]) {
+    const key = line.toLowerCase();
+    if (!seen.has(key)) { seen.add(key); lines.push(line); }
+  }
+  return lines.join('\n');
+};
 
 const toNumber = (value: unknown): number => {
   const n = Number.parseFloat(String(value ?? ''));
@@ -295,7 +328,8 @@ export const mapSocialProduct = (raw: any): SocialProduct => {
     sku: raw.sku || String(raw.id),
     name: String(raw.name || ''),
     type: String(raw.type || 'simple'),
-    description: cleanHtml(raw.short_description || '').replace(/\s+/g, ' ').trim(),
+    description: htmlToLines(raw.short_description || '').join(' '),
+    specs: specsFrom(raw),
     image: raw.images && raw.images.length > 0 ? raw.images[0].src : undefined,
     regularPrice,
     salePrice,
