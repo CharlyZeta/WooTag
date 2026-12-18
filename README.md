@@ -9,7 +9,7 @@ Desarrollado con la asistencia de **Antigravity** (Google DeepMind).
 ![Vite](https://img.shields.io/badge/Vite-6.0-646CFF?style=flat-square&logo=vite)
 ![Firebase](https://img.shields.io/badge/Firebase-12-FFCA28?style=flat-square&logo=firebase)
 ![Version](https://img.shields.io/badge/versión-2.6.2-indigo?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-368%20passing-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-373%20passing-brightgreen?style=flat-square)
 
 ---
 
@@ -132,7 +132,7 @@ El panel lateral está organizado en **5 pestañas**:
 
 ### 🧠 Inteligencia Artificial (Gemini AI)
 
-- **Optimización de descripciones**: convierte textos largos en frases de venta concisas (≤ 15 palabras). Modelo `gemini-2.0-flash`.
+- **Optimización de descripciones**: convierte textos largos en frases de venta concisas (≤ 15 palabras). Modelo `gemini-3.5-flash-lite` (`gemini-2.0-flash` fue dado de baja por Google el 2026-06-01; FIX-0035).
 - **Bring Your Own Key (BYOK)**: la API key se configura desde **Ajustes → Optimización con IA**, que abre un modal con el campo de la clave y el botón **"Probar API Key"** (hace una consulta genérica y exige una respuesta válida antes de dejar guardar).
 - La clave se guarda **sólo en ese navegador** (`localStorage`): no se sincroniza a Firestore ni viaja en el bundle de producción.
 - Sin clave (o con cuota agotada / error de red), la app **avisa** y conserva la descripción original; el botón ✨ nunca falla en silencio.
@@ -208,7 +208,7 @@ VITE_FIREBASE_MEASUREMENTID="G-..."
 La aplicación cuenta con una robusta suite de pruebas unitarias y de integración que garantizan la estabilidad del sistema ante cada cambio.
 
 ```bash
-npm test               # Ejecuta los 368 tests una vez
+npm test               # Ejecuta los 373 tests una vez
 npm run test:watch     # Modo watch para desarrollo
 npm run test:coverage  # Genera reporte de cobertura en /coverage
 npm run typecheck      # Chequeo de tipos (tsc --noEmit, strict)
@@ -222,13 +222,13 @@ npm run verify:version # El deploy exige vX.Y.Z en el título y en el bundle
 - **Componentes**: [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) para pruebas de comportamiento de usuario.
 - **Guards de regresión**: `tests/` incluye verificaciones estáticas del propio repositorio (que no vuelvan el flujo de QR retirado, la telemetría de IP, los logs con datos de producto ni reglas de Firestore inseguras).
 
-### Cobertura de la Suite (368 tests passing, 41 archivos)
+### Cobertura de la Suite (373 tests passing, 41 archivos)
 
 | Grupo | Tests | Qué cubre |
 |-------|-------|-----------|
 | Importación y API | 92 | `xlsImport` (39): sanitización, límites, rechazo de macros. `wooService` (53): auth por header, 401/403 vs 500, paginación, normalización, `sourceId` y lectura de productos y parámetros del plugin de planes por día, y ficha técnica con una característica por línea. |
 | Sincronización y nube | 54 | `cloudProfiles` (9), `priceSnapshotService` (13), auditoría con TTL (24), `AuthContext` (8): perfiles, snapshots, frescura y login. |
-| IA | 31 | `geminiService` (22): resultado tipado, prueba de clave y clasificación de errores. `AiKeyModal` (5) y `LayoutTab` (4): configurar, probar, guardar y eliminar la key. |
+| IA | 36 | `geminiService` (27): resultado tipado, prueba de clave, clasificación de errores y modelo vigente. `AiKeyModal` (5) y `LayoutTab` (4): configurar, probar, guardar y eliminar la key. |
 | UI e impresión | 26 | `Tag` (8): formateo es-AR, oferta, precio especial y QR. `MobileScannerView` (5) incluye el visor de cámara siempre montado. `WooCommerceIcon` (2): logo con etiqueta accesible. `TagSheet` (3), `PriceAuditModal` (3), `ConnectionModal` (2) e `ImportTab` sin vinculación de dispositivos (3). |
 | Guards de regresión | 66 | `firestoreRules` (17), `docsSync` (6), `noDevicePairing` (7), `noIpLogger` (5), `noDebugLogs` (4), `typesConfig` (3), `lintConfig` (4), `lazyChunks` (3), `serviceWorker` (4), `devServerConfig` (2), `mobileModeLayout` (3), `versionGate` (4), `sidebarHeader` (3). |
 | Imágenes para redes | 38 | `dailyPlans` (18): transferencia, redondeo y planes por día idénticos al plugin `calculadora-costoxd`. `template` (17): plantilla de la pieza, centrado en cuadrado y 4:5, stock/reserva, escape de HTML, modo Desde, marca y características (incluye fichas en una sola línea). `pieceRender` (3): recorte de márgenes y nombre de archivo. |

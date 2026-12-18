@@ -6,9 +6,18 @@
   - Cuadrado y 4:5: la columna de precios toma el ancho de su contenido (300–470 px) y la foto ocupa el resto. Antes la columna medía 470 px fijos y la pieza se veía corrida a la izquierda.
   - "Elegir las mejores" ya no devuelve la descripción entera en una sola característica: la ficha conserva los saltos de línea de la descripción corta y larga (`htmlToLines`, `SocialProduct.specs`) y una línea corrida se corta antes de cada rótulo ("Peso: 0,36 kg").
   - La descripción de la pieza ya no pega palabras de líneas distintas ("1,5LEspesor").
-- Tests: 4 nuevos en `components/social/template.test.ts` y 2 en `services/wooService.test.ts`. Suite completa en **368 tests / 41 archivos**.
+- Tests: 4 nuevos en `components/social/template.test.ts` y 2 en `services/wooService.test.ts`. Suite completa en **373 tests / 41 archivos** (incluye los 5 de FIX-0035).
 ### Notes
 - Versión 2.6.2 porque 2.6.1 está reservada para FIX-0035 (modelo de Gemini retirado, PR #1).
+
+## [2.6.1] - 2026-12-18
+### Fixed
+- **Contrato SDD-GL FIX-0035 (la optimización con IA fallaba siempre)**:
+  - Google dio de baja `gemini-2.0-flash` el 2026-06-01, sin redirección: desde entonces ✨ y "Probar API Key" fallaban en todas las llamadas y no se podía guardar una clave nueva.
+  - El modelo pasa a `gemini-3.5-flash-lite` (sin fecha de baja anunciada) y queda en una sola constante exportada, `GEMINI_MODEL`.
+  - Un 404 de modelo inexistente ahora se informa como "el modelo ya no está disponible" en lugar de culpar a la API key.
+### Added
+- 5 tests `FIX-0035` en `services/geminiService.test.ts`. Suite completa en **367 tests / 41 archivos**.
 
 ## [2.6.0] - 2026-12-18
 ### Added
