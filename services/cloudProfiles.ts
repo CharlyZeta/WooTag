@@ -2,6 +2,7 @@ import { doc, getDoc, setDoc, onSnapshot, updateDoc, arrayUnion } from 'firebase
 import { db } from './firebase';
 import { DesignProfile, AuthSession, TagConfig, Product, WooSite } from '../types';
 import { encryptSecret, decryptSecret } from '../utils/crypto';
+import type { Brand } from '../components/social/brand';
 
 export interface UserCloudProfile {
   wooSession: AuthSession | null;
@@ -11,6 +12,8 @@ export interface UserCloudProfile {
   tagConfig: TagConfig | null;
   products: Product[];
   lastProductsDevice: string; // Device ID of last writer — prevents sync loops
+  /** FEAT-0003: marca de las piezas para redes (logo ≤ 300 KB). */
+  socialBrand?: Brand;
 }
 
 async function encryptProfileCredentials(data: Partial<UserCloudProfile>, uid: string): Promise<Partial<UserCloudProfile>> {
