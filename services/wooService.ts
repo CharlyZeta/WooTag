@@ -281,7 +281,7 @@ export interface SocialProduct {
 }
 
 const toNumber = (value: unknown): number => {
-  const n = parseFloat(String(value ?? ''));
+  const n = Number.parseFloat(String(value ?? ''));
   return Number.isFinite(n) ? n : 0;
 };
 

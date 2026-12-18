@@ -54,7 +54,7 @@ export function parseBrand(input: unknown): Brand {
   const oneOf = <T extends string | number>(value: unknown, options: readonly T[]) =>
     options.includes(value as T) ? value as T : options[0];
   const percent = (value: unknown, min: number, max: number, fallback = 100) => {
-    const n = typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : NaN;
+    const n = typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : Number.NaN;
     return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
   };
   return {

@@ -34,7 +34,7 @@ export type TransferRoundingStep = 0 | 10 | 100 | 1000;
 export type TransferRoundingDirection = 'down' | 'up';
 
 const num = (value: unknown, fallback: number): number => {
-  const n = typeof value === 'string' ? parseFloat(value) : typeof value === 'number' ? value : NaN;
+  const n = typeof value === 'string' ? Number.parseFloat(value) : typeof value === 'number' ? value : Number.NaN;
   return Number.isFinite(n) ? n : fallback;
 };
 
@@ -121,7 +121,7 @@ export const plansFromMeta = (meta: { key: string; value: unknown }[] | undefine
   const plans: DailyPlan[] = [];
   for (const days of PLAN_DAYS) {
     const entry = meta.find((m) => m?.key === `_cxd_p${days}`);
-    const perDay = num(entry?.value, NaN);
+    const perDay = num(entry?.value, Number.NaN);
     if (Number.isFinite(perDay) && perDay > 0) plans.push({ days, perDay });
   }
   return plans;

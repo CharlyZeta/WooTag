@@ -25,7 +25,12 @@ export function splitSpecs(specs: string): string[] {
   return specs.split(/\r?\n|;|•/).map((l) => l.replace(/^[\s\-*·]+/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
 
-const clip = (s: string) => (s.length <= 60 ? s : s.slice(0, 59).replace(/\s+\S*$/, '') + '…');
+const clip = (s: string) => {
+  if (s.length <= 60) return s;
+  const cut = s.slice(0, 59);
+  const space = cut.lastIndexOf(' ');
+  return (space > 0 ? cut.slice(0, space) : cut).trimEnd() + '…';
+};
 
 export function pickByRules(specs: string): Feature[] {
   const lines = splitSpecs(specs);

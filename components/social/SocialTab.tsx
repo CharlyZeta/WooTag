@@ -44,9 +44,11 @@ const parseFeatures = (text: string): { icon: Icon; text: string }[] =>
     .filter(Boolean)
     .slice(0, 8)
     .map((line) => {
-      const m = line.match(/^([a-záéíóú]+)\s*:\s*(.+)$/i);
-      const icon = m && ICONS.includes(m[1].toLowerCase() as Icon) ? (m[1].toLowerCase() as Icon) : 'check';
-      return { icon, text: (m && ICONS.includes(m[1].toLowerCase() as Icon) ? m[2] : line).slice(0, 60) };
+      const colon = line.indexOf(':');
+      const key = colon > 0 ? line.slice(0, colon).trim().toLowerCase() : '';
+      const known = ICONS.includes(key as Icon);
+      const text = known ? line.slice(colon + 1).trim() : line;
+      return { icon: known ? (key as Icon) : 'check', text: (text || line).slice(0, 60) };
     });
 
 const numberInput = (v: string) => {
@@ -90,7 +92,9 @@ export const SocialTab: React.FC<Props> = ({ wooConfig, brand, setBrand, onOpenC
   useEffect(() => {
     if (!wooConfig || costoxdLoaded.current === wooConfig.url) return;
     costoxdLoaded.current = wooConfig.url;
-    fetchCostoxdOptions(wooConfig).then((raw) => setCostoxd(raw ? parseCostoxdOptions(raw) : null));
+    fetchCostoxdOptions(wooConfig)
+      .then((raw) => setCostoxd(raw ? parseCostoxdOptions(raw) : null))
+      .catch(() => setCostoxd(null));
   }, [wooConfig]);
 
   const computeTransfer = useCallback(
