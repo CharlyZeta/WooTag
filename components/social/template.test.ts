@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { parseOrder, stockFromStatus, type Order } from './order';
 import { pieceHtml, plansBlock } from './template';
 import { DEFAULT_BRAND, parseBrand } from './brand';
-import { pickByRules, checkAi } from './features';
+import { pickByRules, checkAi, splitSpecs } from './features';
 
 const base = (over: Record<string, unknown> = {}): Order =>
   parseOrder({
@@ -97,5 +97,33 @@ describe('FEAT-0003 características', () => {
   it('descarta cifras que no están en la ficha', () => {
     const f = checkAi(['Capacidad 417 litros'], [{ line: 1, icon: 'volumen', text: '500 litros' }]);
     expect(f[0].text).toBe('Capacidad 417 litros');
+  });
+});
+
+describe('FIX-0036 cuadrado y 4:5 centrados', () => {
+  it('la columna de precios toma el ancho de su contenido y la foto el resto', () => {
+    const html = pieceHtml(base(), '', '');
+    expect(html).toMatch(/\.square \.side \{[^}]*width:max-content[^}]*max-width:470px/);
+  });
+});
+
+describe('FIX-0036 ficha en una sola línea', () => {
+  const runOn = 'Pava silbadora de acero 1,5L Vonne CCN090 Espesor del acero: 0,40 mm Diámetro de la base: 16 cm Peso: 0,36 kg';
+  it('corta antes de cada rótulo', () => {
+    expect(splitSpecs(runOn)).toEqual([
+      'Pava silbadora de acero 1,5L Vonne CCN090',
+      'Espesor del acero: 0,40 mm',
+      'Diámetro de la base: 16 cm',
+      'Peso: 0,36 kg',
+    ]);
+  });
+  it('no corta una línea con un solo rótulo', () => {
+    expect(splitSpecs('Material: acero inoxidable')).toEqual(['Material: acero inoxidable']);
+  });
+  it('las reglas eligen características separadas, no la descripción entera', () => {
+    const picked = pickByRules(runOn);
+    expect(picked.map((f) => f.text)).toContain('Peso: 0,36 kg');
+    expect(picked.every((f) => f.text.length <= 60)).toBe(true);
+    expect(picked.find((f) => f.icon === 'peso')?.text).toBe('Peso: 0,36 kg');
   });
 });
