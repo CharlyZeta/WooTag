@@ -24,6 +24,7 @@ import {
   mapSocialProduct,
   htmlToLines,
   searchSocialProducts,
+  groupByCategory,
   fetchCostoxdOptions,
   fetchProductImageDataUrl,
 } from './wooService';
@@ -845,5 +846,65 @@ describe('FEAT-0003 fetchProductImageDataUrl (AF-03)', () => {
     expect(await fetchProductImageDataUrl(1, cfg)).toBeNull();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404 }));
     expect(await fetchProductImageDataUrl(1, cfg)).toBeNull();
+  });
+});
+
+describe('FEAT-0006 búsqueda por nombre agrupada por rubro', () => {
+  const cfg = { url: 'https://t.com', consumerKey: 'ck', consumerSecret: 'cs' };
+  afterEach(() => vi.unstubAllGlobals());
+  const ok = (body: unknown) => ({ ok: true, json: async () => body });
+
+  it('BR-001: el rubro es la primera categoría con nombre (decodifica entidades, ignora "Sin categorizar")', () => {
+    expect(mapSocialProduct({ id: 1, categories: [{ name: 'Mesas &amp; Sillas' }] }).category).toBe('Mesas & Sillas');
+    expect(mapSocialProduct({ id: 2, categories: [{ name: 'Uncategorized' }, { name: 'Pavas' }] }).category).toBe('Pavas');
+    expect(mapSocialProduct({ id: 3 }).category).toBe('Sin rubro');
+  });
+
+  it('AC-002: agrupa por rubro A→Z, "Sin rubro" al final, y ordena por nombre dentro', () => {
+    const p = (id: number, name: string, cat?: string) =>
+      mapSocialProduct({ id, name, categories: cat ? [{ name: cat }] : [] });
+    const groups = groupByCategory([
+      p(1, 'Silla b', 'Sillas'), p(2, 'otro'), p(3, 'Pava', 'Bazar'), p(4, 'silla A', 'Sillas'), p(5, 'Ábaco', 'bazar'),
+    ]);
+    expect(groups.map((g) => g.category)).toEqual(['Bazar', 'bazar', 'Sillas', 'Sin rubro']);
+    expect(groups[2].products.map((x) => x.name)).toEqual(['silla A', 'Silla b']);
+  });
+
+  it('AC-001: busca por nombre hasta 100 resultados con la API de WooCommerce', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(ok([]))
+      .mockResolvedValueOnce(ok([{ id: 3, name: 'Silla', categories: [{ name: 'Sillas' }] }]));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await searchSocialProducts('silla', cfg);
+    expect(r.map((x) => x.category)).toEqual(['Sillas']);
+    expect(fetchMock.mock.calls[1][0]).toContain('search=silla&status=publish&per_page=100');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('AF-02: si la API no encuentra por nombre, usa la Store API pública sin credenciales y trae los productos por id', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(ok([]))
+      .mockResolvedValueOnce(ok([]))
+      .mockResolvedValueOnce(ok([{ id: 13411 }, { id: 9 }]))
+      .mockResolvedValueOnce(ok([{ id: 13411, name: 'Silla plegable', categories: [{ name: 'Mesas y Sillas' }] }]));
+    vi.stubGlobal('fetch', fetchMock);
+    const r = await searchSocialProducts('silla plegable', cfg);
+    expect(r.map((x) => x.id)).toEqual([13411]);
+    const [storeUrl, storeInit] = fetchMock.mock.calls[2];
+    expect(storeUrl).toBe('https://t.com/wp-json/wc/store/v1/products?search=silla%20plegable&per_page=100');
+    expect(storeInit).toBeUndefined();
+    expect(fetchMock.mock.calls[3][0]).toContain('/wp-json/wc/v3/products?include=13411,9&status=publish');
+  });
+
+  it('AF-03: sin coincidencias en ninguna de las dos devuelve vacío', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(ok([])));
+    expect(await searchSocialProducts('nada', cfg)).toEqual([]);
+  });
+
+  it('AF-04: 401 en la búsqueda por nombre informa el problema de claves', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(ok([]))
+      .mockResolvedValueOnce({ ok: false, status: 401 }));
+    await expect(searchSocialProducts('silla', cfg)).rejects.toThrow(/401\/403/);
   });
 });

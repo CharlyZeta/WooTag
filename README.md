@@ -8,8 +8,8 @@ Desarrollado con la asistencia de **Antigravity** (Google DeepMind).
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=flat-square&logo=typescript)
 ![Vite](https://img.shields.io/badge/Vite-6.0-646CFF?style=flat-square&logo=vite)
 ![Firebase](https://img.shields.io/badge/Firebase-12-FFCA28?style=flat-square&logo=firebase)
-![Version](https://img.shields.io/badge/versión-2.8.0-indigo?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-431%20passing-brightgreen?style=flat-square)
+![Version](https://img.shields.io/badge/versión-2.9.0-indigo?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-437%20passing-brightgreen?style=flat-square)
 
 ---
 
@@ -141,7 +141,7 @@ El panel lateral está organizado en **5 pestañas**:
 
 ### 🖼️ Imágenes para redes (pestaña principal "Imágenes")
 - Selector **Etiquetas / Imágenes** arriba a la derecha. La pestaña de etiquetas conserva su estado.
-- Se busca el producto de la tienda por SKU o nombre y se arma la pieza en **historia 1080×1920, feed 4:5 1080×1350 y cuadrado 1080×1080**, con vista previa en vivo y descarga en PNG (todo se genera en el navegador; nada se sube).
+- Se busca el producto de la tienda por SKU exacto o por nombre. Si el nombre coincide con varios, se listan **agrupados por rubro** (A→Z, ordenados por nombre) para elegir uno; si la API de WooCommerce no encuentra nada, se reintenta con la búsqueda pública de la tienda (Store API). Con el producto elegido se arma la pieza en **historia 1080×1920, feed 4:5 1080×1350 y cuadrado 1080×1080**, con vista previa en vivo y descarga en PNG (todo se genera en el navegador; nada se sube).
 - **Precio con transferencia** y **precios por día** con la misma fórmula del plugin *Visor de Planes PxD*: los parámetros se leen de `GET /wp-json/wc/cxd/v1/opciones` (plugin ≥ 3.5.0). Si no responde, se usan los planes guardados en `meta_data` (`_cxd_p30` … `_cxd_p270`).
 - Redondeo de la transferencia a $10/$100/$1.000, hacia abajo o hacia arriba. Disponible para reserva ⇒ etiqueta "Reservar".
 - Marca configurable (logo, colores, textos, composición) guardada en el dispositivo y en la cuenta en la nube.
@@ -208,7 +208,7 @@ VITE_FIREBASE_MEASUREMENTID="G-..."
 La aplicación cuenta con una robusta suite de pruebas unitarias y de integración que garantizan la estabilidad del sistema ante cada cambio.
 
 ```bash
-npm test               # Ejecuta los 431 tests una vez
+npm test               # Ejecuta los 437 tests una vez
 npm run test:watch     # Modo watch para desarrollo
 npm run test:coverage  # Genera reporte de cobertura en /coverage
 npm run typecheck      # Chequeo de tipos (tsc --noEmit, strict)
@@ -222,11 +222,11 @@ npm run verify:version # El deploy exige vX.Y.Z en el título y en el bundle
 - **Componentes**: [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) para pruebas de comportamiento de usuario.
 - **Guards de regresión**: `tests/` incluye verificaciones estáticas del propio repositorio (que no vuelvan el flujo de QR retirado, la telemetría de IP, los logs con datos de producto ni reglas de Firestore inseguras).
 
-### Cobertura de la Suite (431 tests passing, 45 archivos)
+### Cobertura de la Suite (437 tests passing, 45 archivos)
 
 | Grupo | Tests | Qué cubre |
 |-------|-------|-----------|
-| Importación y API | 92 | `xlsImport` (39): sanitización, límites, rechazo de macros. `wooService` (53): auth por header, 401/403 vs 500, paginación, normalización, `sourceId` y lectura de productos y parámetros del plugin de planes por día, y ficha técnica con una característica por línea. |
+| Importación y API | 98 | `xlsImport` (39): sanitización, límites, rechazo de macros. `wooService` (59): auth por header, 401/403 vs 500, paginación, normalización, `sourceId` y lectura de productos y parámetros del plugin de planes por día, ficha técnica con una característica por línea, y búsqueda por nombre agrupada por rubro. |
 | Sincronización y nube | 84 | `cloudProfiles` (9), `priceSnapshotService` (13), auditoría con TTL (24), `AuthContext` (15), `accessControl` (23): perfiles, snapshots, frescura, login, cuentas habilitadas por el administrador y tiendas compartidas. |
 | IA | 36 | `geminiService` (27): resultado tipado, prueba de clave, clasificación de errores y modelo vigente. `AiKeyModal` (5) y `LayoutTab` (4): configurar, probar, guardar y eliminar la key. |
 | UI e impresión | 41 | `Tag` (8): formateo es-AR, oferta, precio especial y QR. `MobileScannerView` (5) incluye el visor de cámara siempre montado. `WooCommerceIcon` (2): logo con etiqueta accesible. `TagSheet` (3), `PriceAuditModal` (3), `ConnectionModal` (4) e `ImportTab` sin vinculación de dispositivos (3). `UsersAdmin` (13): login sin registro propio, panel de usuarios y asignación de tiendas. |

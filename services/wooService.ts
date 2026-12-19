@@ -278,6 +278,8 @@ export interface SocialProduct {
   /** Precio vigente (`price`): el de oferta si está en oferta. Base de todos los cálculos (BR-001). */
   activePrice: number;
   stockStatus: 'instock' | 'onbackorder' | 'outofstock' | string;
+  /** FEAT-0006: rubro (primera categoría del producto) para agrupar resultados. */
+  category: string;
   /** Sólo las claves `_cxd_*` del plugin de planes por día. */
   cxdMeta: { key: string; value: unknown }[];
 }
@@ -318,6 +320,20 @@ const toNumber = (value: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+export const NO_CATEGORY = 'Sin rubro';
+
+const decodeEntities = (text: string): string =>
+  text.includes('&') ? new DOMParser().parseFromString(text, 'text/html').body.textContent || text : text;
+
+/** FEAT-0006: primera categoría con nombre; "Sin categorizar" de WooCommerce cuenta como sin rubro. */
+const categoryOf = (raw: any): string => {
+  const cats = Array.isArray(raw?.categories) ? raw.categories : [];
+  const named = cats
+    .map((c: any) => decodeEntities(String(c?.name ?? '')).trim())
+    .filter((n: string) => n && !/^(uncategori[sz]ed|sin categorizar)$/i.test(n));
+  return named[0] || NO_CATEGORY;
+};
+
 export const mapSocialProduct = (raw: any): SocialProduct => {
   const regularPrice = toNumber(raw.regular_price);
   const saleRaw = toNumber(raw.sale_price);
@@ -335,6 +351,7 @@ export const mapSocialProduct = (raw: any): SocialProduct => {
     salePrice,
     activePrice: active,
     stockStatus: String(raw.stock_status || 'instock'),
+    category: categoryOf(raw),
     cxdMeta: Array.isArray(raw.meta_data)
       ? raw.meta_data
           .filter((m: any) => typeof m?.key === 'string' && m.key.startsWith('_cxd_'))
@@ -343,7 +360,53 @@ export const mapSocialProduct = (raw: any): SocialProduct => {
   };
 };
 
-/** Busca productos publicados por SKU exacto y, si no hay, por nombre (incluye variables). */
+const collator = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+
+/** FEAT-0006: agrupa por rubro (A→Z, "Sin rubro" al final) y ordena por nombre dentro de cada uno. */
+export const groupByCategory = (products: SocialProduct[]): { category: string; products: SocialProduct[] }[] => {
+  const groups = new Map<string, SocialProduct[]>();
+  for (const p of products) {
+    const key = p.category || NO_CATEGORY;
+    groups.set(key, [...(groups.get(key) || []), p]);
+  }
+  return Array.from(groups, ([category, list]) => ({
+    category,
+    products: [...list].sort((a, b) => collator.compare(a.name, b.name)),
+  })).sort((a, b) => {
+    if (a.category === NO_CATEGORY) return 1;
+    if (b.category === NO_CATEGORY) return -1;
+    return collator.compare(a.category, b.category);
+  });
+};
+
+const storeBase = (config: WooConfig): string => {
+  validateHttpsUrl(config.url);
+  return config.url.trim().replace(/\/$/, '').replace(/\/wp-json$/, '');
+};
+
+/**
+ * FEAT-0006 (AF-02): ids de productos que coinciden por nombre según la Store API pública
+ * (la misma búsqueda que usa la tienda). Va sin credenciales: con `Authorization: Basic`
+ * WordPress intentaría validarlas como contraseña de aplicación y respondería 401.
+ */
+const searchIdsViaStoreApi = async (q: string, config: WooConfig): Promise<number[]> => {
+  try {
+    const response = await fetch(
+      `${storeBase(config)}/wp-json/wc/store/v1/products?search=${encodeURIComponent(q)}&per_page=100`
+    );
+    if (!response.ok) return [];
+    const data = await response.json();
+    return Array.isArray(data) ? data.map((p: any) => Number(p?.id)).filter((id) => Number.isInteger(id) && id > 0) : [];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Busca productos publicados (incluye variables):
+ * 1. SKU exacto; 2. nombre con la API de WooCommerce; 3. si no hubo nada, nombre con la
+ * Store API pública y luego los datos completos por id (FEAT-0006).
+ */
 export const searchSocialProducts = async (query: string, config: WooConfig): Promise<SocialProduct[]> => {
   const q = query.trim();
   if (q.length < 2) return [];
@@ -353,15 +416,29 @@ export const searchSocialProducts = async (query: string, config: WooConfig): Pr
     if (Array.isArray(data) && data.length > 0) return data.map(mapSocialProduct);
   }
   const byName = await makeWooRequest(
-    `/wp-json/wc/v3/products?search=${encodeURIComponent(q)}&status=publish&per_page=20`,
+    `/wp-json/wc/v3/products?search=${encodeURIComponent(q)}&status=publish&per_page=100`,
     config
   );
-  if (!byName.ok) {
-    if (byName.status === 401 || byName.status === 403) throw new Error(WOO_AUTH_ERROR_MESSAGE);
-    throw new Error(`No se pudo buscar en la tienda (HTTP ${byName.status}).`);
+  if (byName.ok) {
+    const data = await byName.json();
+    if (Array.isArray(data) && data.length > 0) return data.map(mapSocialProduct);
+  } else if (byName.status === 401 || byName.status === 403) {
+    throw new Error(WOO_AUTH_ERROR_MESSAGE);
   }
-  const data = await byName.json();
-  return Array.isArray(data) ? data.map(mapSocialProduct) : [];
+
+  const ids = await searchIdsViaStoreApi(q, config);
+  if (ids.length > 0) {
+    const byIds = await makeWooRequest(
+      `/wp-json/wc/v3/products?include=${ids.join(',')}&status=publish&per_page=100`,
+      config
+    );
+    if (byIds.ok) {
+      const data = await byIds.json();
+      if (Array.isArray(data)) return data.map(mapSocialProduct);
+    }
+  }
+  if (!byName.ok) throw new Error(`No se pudo buscar en la tienda (HTTP ${byName.status}).`);
+  return [];
 };
 
 /**
