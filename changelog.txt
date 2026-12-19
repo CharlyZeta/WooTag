@@ -1,5 +1,12 @@
 # Changelog - WooTag AI Generator
 
+## [2.9.0] - 2026-12-19
+### Added
+- **Contrato SDD-GL FEAT-0006 (buscar por nombre en Imágenes)**:
+  - Si el texto no es un SKU exacto, se busca por nombre (hasta 100 resultados). Cuando coincide con varios productos, la lista se muestra **agrupada por rubro** (primera categoría, A→Z, "Sin rubro" al final) y ordenada por nombre, con la cantidad de productos y rubros.
+  - Si la API de WooCommerce no devuelve nada por nombre, se reintenta con la búsqueda pública de la tienda (Store API, sin credenciales) y se traen los datos completos por id.
+- Tests: 6 nuevos en `services/wooService.test.ts`. Suite completa en **437 tests / 45 archivos**.
+
 ## [2.8.0] - 2026-12-18
 ### Added
 - **Contrato SDD-GL FEAT-0005 (asignar tiendas a cada cuenta)**:

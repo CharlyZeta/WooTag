@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ImagePlus, Loader2, Search, Settings2, Sparkles, AlertTriangle, Info } from 'lucide-react';
 import type { WooConfig } from '../../types';
-import { fetchCostoxdOptions, fetchProductImageDataUrl, searchSocialProducts, type SocialProduct } from '../../services/wooService';
+import { fetchCostoxdOptions, fetchProductImageDataUrl, groupByCategory, searchSocialProducts, type SocialProduct } from '../../services/wooService';
 import {
   dailyPlans,
   parseCostoxdOptions,
@@ -173,6 +173,8 @@ export const SocialTab: React.FC<Props> = ({ wooConfig, brand, setBrand, onOpenC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [costoxd]);
 
+  const groupedResults = useMemo(() => groupByCategory(results), [results]);
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!wooConfig) return onOpenConnection();
@@ -295,19 +297,33 @@ export const SocialTab: React.FC<Props> = ({ wooConfig, brand, setBrand, onOpenC
         </form>
 
         {results.length > 1 && (
-          <ul className="max-h-48 overflow-y-auto border border-slate-200 rounded-lg divide-y">
-            {results.map((p) => (
-              <li key={p.id}>
-                <button
-                  type="button"
-                  onClick={() => applyProduct(p)}
-                  className={`w-full text-left px-3 py-2 text-sm hover:bg-indigo-50 ${selected?.id === p.id ? 'bg-indigo-50 font-bold' : ''}`}
-                >
-                  <span className="text-slate-400 mr-2">{p.sku}</span>{p.name}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="flex flex-col gap-1">
+            <span className={label}>
+              {results.length} productos en {groupedResults.length} {groupedResults.length === 1 ? 'rubro' : 'rubros'} · elegí uno
+            </span>
+            <div className="max-h-80 overflow-y-auto border border-slate-200 rounded-lg" data-testid="social-results">
+              {groupedResults.map((g) => (
+                <section key={g.category} aria-label={g.category}>
+                  <h3 className="sticky top-0 bg-slate-100 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200">
+                    {g.category} <span className="font-normal text-slate-400">({g.products.length})</span>
+                  </h3>
+                  <ul className="divide-y">
+                    {g.products.map((p) => (
+                      <li key={p.id}>
+                        <button
+                          type="button"
+                          onClick={() => applyProduct(p)}
+                          className={`w-full text-left px-3 py-2 text-sm hover:bg-indigo-50 ${selected?.id === p.id ? 'bg-indigo-50 font-bold' : ''}`}
+                        >
+                          {p.name}<span className="block text-xs text-slate-400">{p.sku}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </div>
         )}
 
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
