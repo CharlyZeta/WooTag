@@ -1,5 +1,15 @@
 # Changelog - WooTag AI Generator
 
+## [2.9.1] - 2026-12-23
+### Security
+- **Contrato SDD-GL FIX-0038 (deploy endurecido, issues de SonarCloud)**:
+  - `actions/checkout`, `actions/setup-node` y `SamKirkland/FTP-Deploy-Action` quedan fijadas por el SHA completo del commit (antes por tag, que se puede mover; la de FTP recibe las credenciales del servidor).
+  - `npm ci --ignore-scripts`: los scripts de instalación de las dependencias ya no corren en el job que tiene los secretos. Build, tests, typecheck y lint verificados con esa instalación.
+  - El `.env` se escribe desde una variable de entorno (`printf '%s\n' "$ENV_FILE"`) en lugar de expandir el secreto dentro del script.
+- Tests: 3 nuevos en `tests/securityHardening.test.ts`. Suite completa en **440 tests / 45 archivos**.
+### Notes
+- Los otros 7 avisos de seguridad de SonarCloud se revisaron y no son riesgo real: `Math.random()` sólo arma IDs internos (App.tsx, xlsImport.ts), el CSRF de `wooService.ts` es falso positivo (la búsqueda va con `encodeURIComponent` a la tienda propia) y el PATH de `scripts/verify-version.mjs` es de un script de CI.
+
 ## [2.9.0] - 2026-12-19
 ### Added
 - **Contrato SDD-GL FEAT-0006 (buscar por nombre en Imágenes)**:
