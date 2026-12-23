@@ -8,8 +8,8 @@ Desarrollado con la asistencia de **Antigravity** (Google DeepMind).
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=flat-square&logo=typescript)
 ![Vite](https://img.shields.io/badge/Vite-6.0-646CFF?style=flat-square&logo=vite)
 ![Firebase](https://img.shields.io/badge/Firebase-12-FFCA28?style=flat-square&logo=firebase)
-![Version](https://img.shields.io/badge/versión-2.9.0-indigo?style=flat-square)
-![Tests](https://img.shields.io/badge/tests-437%20passing-brightgreen?style=flat-square)
+![Version](https://img.shields.io/badge/versión-2.9.1-indigo?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-440%20passing-brightgreen?style=flat-square)
 
 ---
 
@@ -208,7 +208,7 @@ VITE_FIREBASE_MEASUREMENTID="G-..."
 La aplicación cuenta con una robusta suite de pruebas unitarias y de integración que garantizan la estabilidad del sistema ante cada cambio.
 
 ```bash
-npm test               # Ejecuta los 437 tests una vez
+npm test               # Ejecuta los 440 tests una vez
 npm run test:watch     # Modo watch para desarrollo
 npm run test:coverage  # Genera reporte de cobertura en /coverage
 npm run typecheck      # Chequeo de tipos (tsc --noEmit, strict)
@@ -222,7 +222,7 @@ npm run verify:version # El deploy exige vX.Y.Z en el título y en el bundle
 - **Componentes**: [React Testing Library](https://testing-library.com/docs/react-testing-library/intro/) para pruebas de comportamiento de usuario.
 - **Guards de regresión**: `tests/` incluye verificaciones estáticas del propio repositorio (que no vuelvan el flujo de QR retirado, la telemetría de IP, los logs con datos de producto ni reglas de Firestore inseguras).
 
-### Cobertura de la Suite (437 tests passing, 45 archivos)
+### Cobertura de la Suite (440 tests passing, 45 archivos)
 
 | Grupo | Tests | Qué cubre |
 |-------|-------|-----------|
@@ -230,7 +230,7 @@ npm run verify:version # El deploy exige vX.Y.Z en el título y en el bundle
 | Sincronización y nube | 84 | `cloudProfiles` (9), `priceSnapshotService` (13), auditoría con TTL (24), `AuthContext` (15), `accessControl` (23): perfiles, snapshots, frescura, login, cuentas habilitadas por el administrador y tiendas compartidas. |
 | IA | 36 | `geminiService` (27): resultado tipado, prueba de clave, clasificación de errores y modelo vigente. `AiKeyModal` (5) y `LayoutTab` (4): configurar, probar, guardar y eliminar la key. |
 | UI e impresión | 41 | `Tag` (8): formateo es-AR, oferta, precio especial y QR. `MobileScannerView` (5) incluye el visor de cámara siempre montado. `WooCommerceIcon` (2): logo con etiqueta accesible. `TagSheet` (3), `PriceAuditModal` (3), `ConnectionModal` (4) e `ImportTab` sin vinculación de dispositivos (3). `UsersAdmin` (13): login sin registro propio, panel de usuarios y asignación de tiendas. |
-| Guards de regresión | 70 | `firestoreRules` (17), `docsSync` (6), `noDevicePairing` (7), `noIpLogger` (5), `noDebugLogs` (4), `typesConfig` (3), `lintConfig` (4), `lazyChunks` (3), `serviceWorker` (4), `devServerConfig` (2), `mobileModeLayout` (3), `versionGate` (4), `sidebarHeader` (3), `securityHardening` (4). |
+| Guards de regresión | 73 | `firestoreRules` (17), `docsSync` (6), `noDevicePairing` (7), `noIpLogger` (5), `noDebugLogs` (4), `typesConfig` (3), `lintConfig` (4), `lazyChunks` (3), `serviceWorker` (4), `devServerConfig` (2), `mobileModeLayout` (3), `versionGate` (4), `sidebarHeader` (3), `securityHardening` (7). |
 | Imágenes para redes | 38 | `dailyPlans` (18): transferencia, redondeo y planes por día idénticos al plugin `calculadora-costoxd`. `template` (17): plantilla de la pieza, centrado en cuadrado y 4:5, stock/reserva, escape de HTML, modo Desde, marca y características (incluye fichas en una sola línea). `pieceRender` (3): recorte de márgenes y nombre de archivo. |
 | Utilidades | 71 | `sharedSitePolicy` (9), `aiKeyStorage` (5), `security` (10), `crypto` (5), `cloudWriteBatcher` (15), `pageGeometry` (5), `productDuplicates` (5), `sessionTtl` (5), `sheetOptimizer` (6), `soundHapticService` (6). |
 
@@ -329,7 +329,7 @@ firestore.rules / firebase.json ← Reglas de seguridad de Firestore y su config
 | Importación XLS | Solo `.xlsx`/`.xls`, sin macros VBA, sanitización de celdas y URLs de imagen. |
 | Cabeceras HTTP | `public/.htaccess` envía CSP (`script-src 'self'`: ningún script de terceros ni inline), `frame-ancestors 'none'`/`X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (sólo cámara) y HSTS (FIX-0037). |
 | Clave de WooCommerce | WooTag sólo **lee** la tienda (todas las peticiones son GET): generá la clave REST con permiso **Lectura**. |
-| Deploy | GitHub Actions publica por **FTPS** (TLS); usuario, contraseña y ruta del servidor viven sólo en los secrets del repo. |
+| Deploy | GitHub Actions publica por **FTPS** (TLS); usuario, contraseña y ruta del servidor viven sólo en los secrets del repo. Las actions están fijadas por SHA completo, `npm ci` corre con `--ignore-scripts` y los secretos entran a los scripts sólo como variables de entorno (FIX-0038). |
 
 ### 🔐 Reglas de Firestore
 

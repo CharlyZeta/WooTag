@@ -54,3 +54,36 @@ describe('FIX-0037 — endurecimiento de seguridad', () => {
     expect(workflow).not.toMatch(/\/home\/[a-z0-9_-]+\//i);
   });
 });
+
+/**
+ * FIX-0038: el workflow de deploy maneja las credenciales FTP y el .env de
+ * producción, así que no puede depender de código que cambie sin aviso.
+ */
+describe('FIX-0038 — deploy sin dependencias movibles ni secretos en scripts', () => {
+  const workflow = read('.github/workflows/deploy.yml');
+
+  it('FIX-0038-AC-001: toda action está fijada por el SHA completo del commit', () => {
+    const uses = [...workflow.matchAll(/^\s*uses:\s*(\S+)/gm)].map((m) => m[1]);
+    expect(uses.length).toBeGreaterThanOrEqual(3);
+    for (const ref of uses) {
+      expect(ref, ref).toMatch(/@[0-9a-f]{40}$/);
+    }
+  });
+
+  it('FIX-0038-AC-002: ningún secreto se expande dentro de un run', () => {
+    const runLines = workflow.split('\n').filter((line) => /^\s*run:/.test(line));
+    for (const line of runLines) {
+      expect(line).not.toMatch(/\$\{\{\s*secrets\./);
+    }
+    expect(workflow).toMatch(/ENV_FILE:\s*\$\{\{\s*secrets\.ENV_FILE\s*\}\}/);
+    expect(workflow).toContain('"$ENV_FILE" > .env');
+  });
+
+  it('FIX-0038-AC-003: la instalación no corre scripts de las dependencias', () => {
+    const installs = workflow.match(/npm (ci|install)\b[^\n]*/g) ?? [];
+    expect(installs.length).toBeGreaterThan(0);
+    for (const cmd of installs) {
+      expect(cmd).toContain('--ignore-scripts');
+    }
+  });
+});
