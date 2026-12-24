@@ -1,17 +1,18 @@
 # Memory of WooTag AI Generator
 
-## 📌 Estado actual (2026-10-20)
-- **Versión**: 2.6.1 · **367 tests / 41 archivos** · `typecheck` limpio con `strict` · `lint` limpio.
+## 📌 Estado actual (2026-12-24)
+- **Versión**: 2.9.1 · **440 tests / 45 archivos** · `typecheck` limpio con `strict` · `lint` limpio.
 - **Contratos SDD-GL resueltos en esta etapa** (12): FIX-0011 (snapshot de precios al imprimir), FIX-0012 (retiro del emparejamiento por QR), FIX-0013 (debounce de config/perfiles), FIX-0014 (TTL de auditoría de precios), FIX-0015 (geometría del indicador de página), FIX-0016 (sin credenciales en URLs), FIX-0017 (reglas de Firestore versionadas + modelo de amenaza), FIX-0018 (IA configurable con prueba de clave), FIX-0019 (sin telemetría de IP), FIX-0020 (deduplicación consistente), FIX-0023 (sin logs con payloads), FIX-0029 (sesión que vence en vivo).
 - **Producción**: reglas de Firestore desplegadas en `wootag-cloud` y verificadas (simulador 5/5 + smoke test real de `users/{uid}/snapshots/{siteId}`).
-- **Pendiente**: 1 contrato `DRAFT` (FIX-0024 Tailwind en build, requiere QA visual antes de desplegar). Detalle en `contracts/` y mapa operativo en `graphify-out/PROJECT_MAP.md`.
+- **Módulo Imágenes para redes** (FEAT-0003, FIX-0036, FEAT-0006): pestaña principal en `components/social/`, con los cálculos en `utils/dailyPlans.ts` y la captura PNG en `utils/pieceRender.ts`. Guía de uso en el README.
+- **Pendiente**: 1 contrato `DRAFT` (FIX-0024): Tailwind ya se compila en el build (FIX-0037); faltan las fuentes self-hosteadas. Detalle de contratos en `contracts/` y mapa operativo en `graphify-out/PROJECT_MAP.md`.
 
 ---
 
 ## 📌 Contexto General del Proyecto
-- **Nombre**: WooTag AI Generator (versión 2.5.15)
-- **Propósito**: Generar e imprimir etiquetas de precio profesionales A4 conectando con WooCommerce o cargando plantillas Excel (XLS/XLSX). Permite optimización de descripciones usando Google Gemini AI (`gemini-3.5-flash-lite` desde FIX-0035; `gemini-2.0-flash` fue dado de baja el 2026-06-01) y sincronización en tiempo real vía Firebase (Firestore y Auth) entre PC y dispositivos móviles con la misma cuenta cloud.
-- **Stack Tecnológico**: React 19, TypeScript, Vite, Firebase, SheetJS (XLSX), Lucide React, Tailwind CSS (vía CDN en `index.html`).
+- **Nombre**: WooTag AI Generator (versión 2.9.1)
+- **Propósito**: Generar piezas PNG para redes sociales, y generar e imprimir etiquetas de precio profesionales A4 conectando con WooCommerce o cargando plantillas Excel (XLS/XLSX). Permite optimización de descripciones usando Google Gemini AI (`gemini-3.5-flash-lite` desde FIX-0035; `gemini-2.0-flash` fue dado de baja el 2026-06-01) y sincronización en tiempo real vía Firebase (Firestore y Auth) entre PC y dispositivos móviles con la misma cuenta cloud.
+- **Stack Tecnológico**: React 19, TypeScript, Vite, Firebase, SheetJS (XLSX), Lucide React, Tailwind CSS (compilado en el build, FIX-0037).
 
 ---
 
