@@ -1,6 +1,6 @@
 # 🏷️ WooTag AI Generator
 
-**WooTag AI Generator** es una herramienta web para diseñar e imprimir etiquetas de precio profesionales para tiendas WooCommerce. Importa productos desde tu tienda o desde una planilla Excel, personaliza el diseño y genera hojas A4 listas para imprimir, con código QR por producto y optimización de textos vía Google Gemini AI.
+**WooTag AI Generator** es una herramienta web para tiendas WooCommerce con dos módulos: **Etiquetas**, para diseñar e imprimir etiquetas de precio, e **Imágenes**, para armar piezas para redes sociales. Importa productos desde tu tienda o desde una planilla Excel, personaliza el diseño y genera hojas A4 listas para imprimir, con código QR por producto y optimización de textos vía Google Gemini AI. Con los mismos productos genera los PNG para historia, feed y cuadrado.
 
 Desarrollado con la asistencia de **Antigravity** (Google DeepMind).
 
@@ -15,7 +15,7 @@ Desarrollado con la asistencia de **Antigravity** (Google DeepMind).
 
 ## 📸 Vista Previa
 
-> Capturas de la **v2.5.20** con 10 productos de una tienda real.
+> Etiquetas: capturas de la **v2.5.20** con 10 productos de una tienda real. Imágenes para redes: capturas de la **v2.9.1** con productos, fotos y precios publicados en la tienda.
 
 ### Panel + hoja A4
 
@@ -56,13 +56,30 @@ Desarrollado con la asistencia de **Antigravity** (Google DeepMind).
 | ![Auditoría de precios](screenshots/auditoria-precios.png) |
 | Detección de cambios de precio y SKU nuevos desde la última auditoría |
 
+### Imágenes para redes
+
+![Pestaña Imágenes con los datos del producto a la izquierda y las tres piezas a la derecha](screenshots/imagenes-panel.png)
+
+> Datos editables a la izquierda y vista previa en vivo de los tres formatos a la derecha. En este ejemplo se muestran el precio de lista y el de transferencia, con **Precios por día** en "No mostrar".
+
+| Historia 1080×1920 | Feed 4:5 1080×1350 | Cuadrado 1080×1080 |
+|---|---|---|
+| ![Pieza para historia](screenshots/pieza-historia.png) | ![Pieza para feed 4:5](screenshots/pieza-feed.png) | ![Pieza cuadrada](screenshots/pieza-cuadrado.png) |
+
+> PNG tal como los descarga la app.
+
+| Buscar producto | Marca y composición |
+|---|---|
+| ![Resultados de la búsqueda agrupados por rubro](screenshots/imagenes-buscar.png) | ![Configuración de marca](screenshots/imagenes-marca.png) |
+| Por SKU o por nombre, con los resultados agrupados por rubro | Logo, colores, textos, fondo y redondeo de la transferencia |
+
 ---
 
 ## 🚀 Características Principales
 
 ### ☁️ Cuenta en la Nube (Firebase)
 
-- **Autenticación**: Login, registro y recuperación de contraseña con Firebase Authentication.
+- **Autenticación**: Login y recuperación de contraseña con Firebase Authentication. Las cuentas las crea el administrador (FEAT-0004).
 - **Sincronización Bidireccional**: Los perfiles de diseño, la configuración de etiqueta, los productos seleccionados y las credenciales de WooCommerce se sincronizan automáticamente en tiempo real (Firestore).
 - **Multi-dispositivo**: Al iniciar sesión en tu teléfono, tus credenciales del PC se restauran instantáneamente, permitiendo usar el escáner móvil de inmediato sin volver a ingresar claves. Todo producto escaneado aparece mágicamente en tu computadora principal.
 - Opcional — la app es completamente funcional sin cuenta.
@@ -111,7 +128,7 @@ La planilla Excel oficial incluye las columnas `sku`, `name`, `price`, `sale_pri
 
 ### 🎨 Personalización de Diseño
 
-El panel lateral está organizado en **5 pestañas**:
+El panel lateral de **Etiquetas** está organizado en **5 pestañas**:
 
 | Tab | Contenido |
 |-----|-----------|
@@ -140,12 +157,54 @@ El panel lateral está organizado en **5 pestañas**:
 ---
 
 ### 🖼️ Imágenes para redes (pestaña principal "Imágenes")
-- Selector **Etiquetas / Imágenes** arriba a la derecha. La pestaña de etiquetas conserva su estado.
-- Se busca el producto de la tienda por SKU exacto o por nombre. Si el nombre coincide con varios, se listan **agrupados por rubro** (A→Z, ordenados por nombre) para elegir uno; si la API de WooCommerce no encuentra nada, se reintenta con la búsqueda pública de la tienda (Store API). Con el producto elegido se arma la pieza en **historia 1080×1920, feed 4:5 1080×1350 y cuadrado 1080×1080**, con vista previa en vivo y descarga en PNG (todo se genera en el navegador; nada se sube).
-- **Precio con transferencia** y **precios por día** con la misma fórmula del plugin *Visor de Planes PxD*: los parámetros se leen de `GET /wp-json/wc/cxd/v1/opciones` (plugin ≥ 3.5.0). Si no responde, se usan los planes guardados en `meta_data` (`_cxd_p30` … `_cxd_p270`).
-- Redondeo de la transferencia a $10/$100/$1.000, hacia abajo o hacia arriba. Disponible para reserva ⇒ etiqueta "Reservar".
-- Marca configurable (logo, colores, textos, composición) guardada en el dispositivo y en la cuenta en la nube.
-- La foto se lee directo de la tienda si manda CORS; si no (nginx sirviendo `wp-content/uploads`), por `GET /wp-json/wc/cxd/v1/imagen/{id}` del plugin 3.5.1. Como último recurso se sube desde la PC.
+
+Arma las piezas de un producto para redes sociales y las descarga en PNG. Se entra con el selector **Etiquetas / Imágenes** de arriba a la derecha; al volver a Etiquetas, la lista y la configuración siguen como estaban.
+
+#### Cómo se usa
+
+1. **Buscar el producto** por SKU exacto o por nombre. Si hay varios, se listan **agrupados por rubro** (A→Z) para elegir uno. Sin tienda conectada no se puede buscar, pero se pueden cargar los datos y la foto a mano.
+2. **Revisar los datos**: nombre (hasta 70 caracteres), descripción opcional (hasta 220), precio de lista, precio con transferencia y etiqueta de stock. Todo se puede corregir a mano y sólo cambia la pieza, nunca la tienda.
+3. **Elegir qué precios mostrar**. El de lista y el de transferencia van siempre. En **Precios por día** se elige *Listado por plazo*, *Desde (la cuota más baja)* o *No mostrar*.
+4. **Elegir las características**: **Elegir las mejores** toma hasta 6 de la ficha técnica, con Gemini si hay API key o con reglas propias si no. También se escriben a mano, una por línea, como `icono: texto` (hasta 8). Íconos: `volumen`, `medidas`, `energia`, `frio`, `peso`, `temperatura`, `tiempo`, `check`.
+5. **Tildar los formatos** y descargar: **Descargar PNG** baja uno y **Descargar todos** baja los elegidos. Los archivos se llaman `<sku>_<formato>.png` (`story`, `portrait` o `square`).
+
+| Formato | Tamaño |
+|---------|--------|
+| Historia 9:16 | 1080×1920 |
+| Feed 4:5 | 1080×1350 |
+| Cuadrado 1:1 | 1080×1080 |
+
+#### Precios
+
+- **Transferencia**: precio vigente (el de oferta, si hay) menos el descuento configurado en el plugin *Visor de Planes PxD*. Se puede redondear a $10, $100 o $1.000, hacia abajo o hacia arriba.
+- **Precios por día**: usan la misma fórmula que el plugin.
+- En un producto variable, los precios son los de la variante más barata y la app lo avisa.
+
+#### Etiqueta de stock
+
+Con stock muestra "Stock Disponible"; disponible para reserva, "Reservar"; sin stock no se dibuja. Los dos textos se cambian en la marca.
+
+#### Marca y composición
+
+El botón de ajustes del panel abre el logo (hasta 300 KB), los colores, los textos, la posición y el tamaño del logo, el fondo, el estilo de los planes, la superposición de la foto y el redondeo. Se guarda en el dispositivo y, con cuenta, también en la nube.
+
+#### Requisitos en la tienda
+
+| Dato | De dónde sale | Si no está disponible |
+|------|---------------|-----------------------|
+| Producto | API de WooCommerce | Si la búsqueda por nombre no trae nada, se reintenta con la búsqueda pública de la tienda (Store API) |
+| Descuento y planes | `GET /wp-json/wc/cxd/v1/opciones` (plugin ≥ 3.5.0) | Planes guardados en el producto (`_cxd_p30` … `_cxd_p270`) y descuento de respaldo de la marca (10 % por defecto) |
+| Foto | Directo de la tienda, si envía CORS | `GET /wp-json/wc/cxd/v1/imagen/{id}` (plugin ≥ 3.5.1) y, como último recurso, **Subir foto desde la PC** |
+
+#### Avisos
+
+- **"El contenido no entra"** o **"La foto quedó chica"**: conviene acortar textos o sacar planes o características. La descarga sigue habilitada.
+- **"Falta la foto para descargar"**: sin foto no se puede descargar.
+- La tipografía es Segoe UI, que viene con Windows. En otros sistemas se usa una alternativa y la pieza puede verse un poco distinta.
+
+Los PNG se generan en el navegador: ni las piezas ni las fotos se suben a ningún servidor. Detalle técnico en los contratos [FEAT-0003](contracts/FEAT-0003.md), [FIX-0036](contracts/FIX-0036.md) y [FEAT-0006](contracts/FEAT-0006.md).
+
+---
 
 ### 🖨️ Impresión
 
@@ -177,8 +236,7 @@ cd WooTag
 npm install
 
 # 3. Configurar variables de entorno
-# Copiar .env.example a .env y completar los valores
-cp .env.example .env
+# Crear un archivo .env en la raíz con las variables de la sección siguiente
 
 # 4. Iniciar en desarrollo
 npm run dev
@@ -369,7 +427,7 @@ npx firebase-tools deploy --only firestore:rules --project <TU_PROJECT_ID>
 
 ## 📌 Estado del Proyecto
 
-En **mejora continua** — en producción (v2.5.15 · 273 tests · reglas de Firestore desplegadas y verificadas).
+En **mejora continua** — en producción (v2.9.1 · 440 tests · reglas de Firestore desplegadas y verificadas).
 
 El estado operativo del código (mapa de módulos, invariantes y contratos abiertos) vive en `contracts/` y en el mapa del grafo (`graphify-out/PROJECT_MAP.md`).
 
